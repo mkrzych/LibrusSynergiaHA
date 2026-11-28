@@ -18,7 +18,7 @@ Integracja Home Assistant z dziennikiem **Librus Synergia**: oceny, średnie, fr
 | 📬 **Wiadomości** | nadawca, temat, data i załączniki (treść nie jest pobierana, więc wiadomość nie zostaje oznaczona jako przeczytana) |
 | 🔔 **Zdarzenia** | nowa ocena, wiadomość, nieobecność, uwaga lub pochwała, zadanie, wpis w terminarzu oraz nowe, zmienione i usunięte ogłoszenie, gotowe do automatyzacji |
 | 📲 **Blueprinty** | gotowe powiadomienia na telefon importowane jednym kliknięciem: nowości w dzienniku, wieczorny plecak, przypomnienie przed sprawdzianem, zmiany w planie |
-| 🧒 **Dwie karty** | `librus-card` (dashboard dziecka) i `librus-terminarz-card` instalują się razem z integracją |
+| 🧒 **Trzy karty** | `librus-card` (dashboard dziecka), `librus-terminarz-card` i `librus-oceny-card` (oś czasu ocen i średnie ważone) instalują się razem z integracją |
 | 👧👦 **Wielu uczniów** | każde dziecko to osobny wpis integracji, a zdarzenia niosą imię ucznia i `entry_id` |
 
 ## 📦 Instalacja
@@ -59,7 +59,7 @@ Dane odświeżają się **co 2 godziny**. Pierwsze uruchomienie tylko zapamiętu
 |--------|------|-------|
 | `sensor.informacje_o_uczniu` | imię i nazwisko | klasa, wychowawca, szkoła w atrybutach |
 | `sensor.szczesliwy_numerek` | numer | |
-| `sensor.oceny` | liczba ocen | wszystkie oceny bieżącego semestru |
+| `sensor.oceny` | liczba ocen | wszystkie oceny bieżącego semestru (z wagą, „licz do średniej” i komentarzem), źródło `librus-oceny-card` |
 | `sensor.srednia_ocen` | średnia globalna | wykres historii |
 | `sensor.<przedmiot>` | lista ocen, np. „4, 3+, 5" | |
 | `sensor.srednia_<przedmiot>` | średnia z przedmiotu | wykres historii |
@@ -106,7 +106,7 @@ Pełne archiwum (treść i wszystkie wersje) zwraca usługa `librus_apix.pobierz
 
 ## 🧒 Karty Lovelace
 
-Obie karty są częścią integracji, więc nie trzeba niczego dodatkowo instalować z HACS. W trybie *storage* integracja sama dodaje je do zasobów dashboardów (po aktualizacji odśwież stronę: Ctrl+Shift+R). W trybie YAML:
+Wszystkie karty są częścią integracji, więc nie trzeba niczego dodatkowo instalować z HACS. W trybie *storage* integracja sama dodaje je do zasobów dashboardów (po aktualizacji odśwież stronę: Ctrl+Shift+R). W trybie YAML:
 
 ```yaml
 lovelace:
@@ -114,6 +114,8 @@ lovelace:
     - url: /librus_apix_static/librus-card.js
       type: module
     - url: /librus_apix_static/librus-terminarz-card.js
+      type: module
+    - url: /librus_apix_static/librus-oceny-card.js
       type: module
 ```
 
@@ -182,9 +184,51 @@ Jedna karta obsługuje jednego ucznia (jedną encję). Dla kilku dzieci dodaj os
 
 Atrybuty `sensor.terminarz` (oprócz `zdarzenia`, `liczba_zdarzen`, `typy`): w każdym zdarzeniu `typ`, `ikona`, `wazne`, `dni_do`, `dzien_tygodnia`, `nauczyciel`, `opis`, `dodano` (czas dodania wpisu w Librusie, `RRRR-MM-DD GG:MM:SS`), a na poziomie sensora `typy_zdarzen`, `liczba_sprawdzianow_7_dni`, `najblizszy_sprawdzian`, `zakres_do`.
 
+### `librus-oceny-card`
+
+Oceny w dwóch trybach przełączanych u góry karty:
+
+- **🕒 Oś czasu**: oceny od najnowszej, pogrupowane po dniach (Dziś / Wczoraj / Poniedziałek 23.11), z kategorią („za co”), wagą i oznaczeniem nowych. Pasek przedmiotów filtruje listę, a dotknięcie oceny pokazuje nauczyciela, datę, wagę i komentarz. Podsumowanie u góry: liczba ocen i średnia z ostatnich 7 dni oraz ostrzeżenie o ocenach 1–2.
+- **📚 Przedmioty**: każdy przedmiot ze średnią ważoną, strzałką trendu (ostatnie 30 dni wobec całego semestru) i ocenami w kolejności dodania. Przedmioty poniżej progu są na górze z odznaką „zagrożenie”. Po rozwinięciu: wykres średniej narastająco (dotknij kropki, by zobaczyć ocenę), podpowiedź „ile potrzeba ze sprawdzianu, żeby podnieść średnią” i lista ocen.
+
+Kolory ocen: 1–2 czerwone, 3 pomarańczowe, 4 jasnozielone, 5–6 zielone, oceny nieliczone do średniej (np. „np”, „bz”) szare z przerywaną ramką. Większa odznaka oznacza wyższą wagę. Karta korzysta z kolorów motywu Home Assistanta i tych samych kolorów przedmiotów co `librus-card`. Ma edytor wizualny.
+
+```yaml
+type: custom:librus-oceny-card
+entity: sensor.oceny     # puste = wykryj automatycznie
+tytul: Oceny
+widok: os                # widok startowy: os | przedmioty
+prog: 3                  # średnia poniżej progu = ostrzeżenie „zagrożenie”
+plus: 0.5                # 4+ = 4,5
+minus: 0.25              # 4- = 3,75
+dni_nowe: 2              # ile dni ocena jest oznaczona jako nowa
+limit: 20                # ocen na osi czasu przed „Pokaż starsze” (0 = wszystkie)
+przedmioty:              # opcjonalne nadpisania wyglądu (jak w librus-card)
+  Matematyka: { emoji: "🔢", kolor: "210 70% 55%" }
+```
+
+**Na telefonie** najlepiej sprawdza się osobna zakładka dashboardu w trybie *Panel* (jedna karta na cały ekran): karta ma jedną kolumnę, duże pola do dotknięcia i nie wymaga przewijania w poziomie (poza paskiem przedmiotów). Na szerokim ekranie przedmioty układają się w 2–3 kolumny.
+
+```yaml
+views:
+  - title: Oceny
+    path: oceny
+    icon: mdi:school
+    type: panel
+    cards:
+      - type: custom:librus-oceny-card
+        entity: sensor.oceny
+```
+
+Średnia ważona liczy tylko oceny liczbowe z „Licz do średniej: tak”. Ocena bez podanej wagi liczy się z wagą 1, więc w szkołach bez średniej ważonej wychodzi zwykła średnia. Sposób liczenia plusów i minusów różni się między szkołami, dlatego można go ustawić (`plus`, `minus`). Wynik karty jest orientacyjny: wiążąca jest średnia w Librusie.
+
+Jedna karta pokazuje jednego ucznia. Dla kilkorga dzieci dodaj osobne karty z różnym `entity` (zwykle `sensor.oceny`, `sensor.oceny_2`...).
+
+Karta czyta atrybut `oceny_wg_przedmiotu` sensora `sensor.oceny`: dla każdego przedmiotu listę ocen z polami `ocena`, `data`, `kategoria`, `nauczyciel`, `waga`, `liczy_sie`, `komentarz`, `semestr`, `jest_nowa`. Integracja pobiera oceny bieżącego semestru.
+
 ### Podgląd bez Home Assistanta
 
-W katalogu repozytorium uruchom `python3 -m http.server` i otwórz `/custom_components/librus_apix/frontend/demo.html` lub `demo-terminarz.html`.
+W katalogu repozytorium uruchom `python3 -m http.server` i otwórz `/custom_components/librus_apix/frontend/demo.html`, `demo-terminarz.html` lub `demo-oceny.html` (dane w demach są zmyślone).
 
 ### Prostsze karty z wbudowanych elementów
 

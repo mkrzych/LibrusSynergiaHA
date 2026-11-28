@@ -518,6 +518,9 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
                         "nauczyciel": grade["teacher"],
                         "semestr": grade.get("semester"),
                         "jest_nowa": _jest_nowa(grade["date"]),
+                        "waga": grade.get("weight"),
+                        "liczy_sie": grade.get("counts"),
+                        "komentarz": grade.get("comment", ""),
                     })
 
             wiadomosci = (
@@ -1006,6 +1009,7 @@ class LibrusOcenySensor(CoordinatorEntity, SensorEntity):
             "liczba_przedmiotow": len(oceny_wg_przedmiotu),
             "sa_nowe_oceny": sa_nowe,
             "semestr": data.get("semestr_biezacy"),
+            "wersja_integracji": VERSION,
         }
 
 

@@ -228,3 +228,21 @@ def test_schedule_blad_szczegolow_nie_psuje_terminarza(klient):
     ):
         wynik = asyncio.run(klient.async_get_schedule())
     assert [x["tytul"] for x in wynik] == ["Sprawdzian"]
+
+
+def test_grades_waga_liczenie_i_komentarz(klient, monkeypatch):
+    monkeypatch.setattr(pkg, "_current_semester", lambda: 1)
+    liczbowa = SimpleNamespace(
+        grade="5", date="2026-10-01", category="Sprawdzian", teacher="Nauczyciel", semester=1,
+        weight=3, counts=True, href="/x", desc="Ocena: 5\nKomentarz: Dobra praca\nWaga: 3",
+    )
+    inny_semestr = SimpleNamespace(**{**vars(liczbowa), "semester": 2})
+    opisowa = SimpleNamespace(grade="4+", date="2026-10-02", teacher="N", semester=1, href="",
+                              desc="Aktywność\nKomentarz: Brawo")
+    wynik_lib = ([{"Matematyka": [liczbowa, inny_semestr]}], [], [{"Plastyka": [opisowa]}])
+    with patch("librus_apix.grades.get_grades", return_value=wynik_lib):
+        oceny = asyncio.run(klient.async_get_grades())
+    assert len(oceny) == 2
+    mat, plast = oceny
+    assert (mat["weight"], mat["counts"], mat["comment"]) == (3, True, "Dobra praca")
+    assert (plast["weight"], plast["counts"], plast["comment"]) == (None, None, "Brawo")

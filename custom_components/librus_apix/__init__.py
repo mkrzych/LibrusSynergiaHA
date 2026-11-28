@@ -40,6 +40,7 @@ from .const import (
     ZADANIA_WSTECZ_DNI,
 )
 from .karta import async_register_frontend
+from .oceny import komentarz_z_opisu, liczy_sie, waga_oceny
 from .plan import normalizuj_tydzien, poniedzialek
 
 _LOGGER = logging.getLogger(__name__)
@@ -194,6 +195,9 @@ class LibrusApiClient:
                                 'category': grade.category,
                                 'teacher': getattr(grade, 'teacher', ''),
                                 'semester': grade.semester,
+                                'weight': waga_oceny(getattr(grade, 'weight', None)),
+                                'counts': liczy_sie(getattr(grade, 'counts', None)),
+                                'comment': komentarz_z_opisu(getattr(grade, 'desc', '')),
                                 'type': 'numeric'
                             })
 
@@ -214,6 +218,9 @@ class LibrusApiClient:
                                     'category': getattr(desc_grade, 'desc', '').split('\n')[0] if hasattr(desc_grade, 'desc') else '',
                                     'teacher': getattr(desc_grade, 'teacher', ''),
                                     'semester': desc_grade.semester,
+                                    'weight': None,
+                                    'counts': None,
+                                    'comment': komentarz_z_opisu(getattr(desc_grade, 'desc', '')),
                                     'type': 'descriptive'
                                 })
 

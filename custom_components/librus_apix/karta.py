@@ -15,7 +15,8 @@ _LOGGER = logging.getLogger(__name__)
 URL_BASE = "/librus_apix_static"
 CARD_FILE = "librus-card.js"
 TERMINARZ_CARD_FILE = "librus-terminarz-card.js"
-KARTY = (CARD_FILE, TERMINARZ_CARD_FILE)
+OCENY_CARD_FILE = "librus-oceny-card.js"
+KARTY = (CARD_FILE, TERMINARZ_CARD_FILE, OCENY_CARD_FILE)
 CARD_URL = f"{URL_BASE}/{CARD_FILE}"
 _REGISTERED_KEY = "_frontend_registered"
 

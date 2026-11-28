@@ -48,7 +48,8 @@ class FakeClient:
 
     async def async_get_grades(self):
         return [{"subject": "Matematyka", "grade": "5", "date": "2026-10-01", "category": "T",
-                 "teacher": "X", "semester": 2, "type": "numeric"}]
+                 "teacher": "X", "semester": 2, "type": "numeric",
+                 "weight": 3, "counts": True, "comment": "Dobra praca"}]
 
     async def async_get_messages(self, count=10):
         return []
@@ -115,6 +116,15 @@ def test_pierwsze_odswiezenie_buduje_plan_zadania_i_nie_wysyla_zdarzen(koordynat
     assert dane["plan_scalony"]["2026-10-14"]["zakres"] == "08:00–09:40"
     assert len(dane["zadania_norm"]) == 5
     hass.bus.fire.assert_not_called()
+
+
+def test_oceny_maja_wage_liczenie_i_komentarz_dla_karty(koordynator):
+    k, _, _ = koordynator
+    ocena = odswiez(k)["oceny_wg_przedmiotu"]["Matematyka"][0]
+    assert (ocena["waga"], ocena["liczy_sie"], ocena["komentarz"]) == (3, True, "Dobra praca")
+    attrs = sensor.LibrusOcenySensor(k, SimpleNamespace(entry_id="e1")).extra_state_attributes
+    assert attrs["wersja_integracji"] == load("const").VERSION
+    assert attrs["oceny_wg_przedmiotu"]["Matematyka"][0]["waga"] == 3
 
 
 def test_zadania_legacy_zachowuja_stare_klucze_i_pomijaja_zalegle(koordynator):
@@ -304,7 +314,7 @@ def test_plan_tygodnia_domyslnie_najblizszy_tydzien_nauki(koordynator, czas):
     e = _encje(koordynator)
     a = e["tydzien"].extra_state_attributes
     assert e["tydzien"].native_value == "12.10–18.10"
-    assert a["entry_id"] == "e1" and a["tryb"] == "auto" and a["wersja_integracji"] == "2.1.1"
+    assert a["entry_id"] == "e1" and a["tryb"] == "auto" and a["wersja_integracji"] == "2.2.0"
     czas["now"] = datetime(2026, 10, 17, 9, 0, tzinfo=timezone.utc)  # sobota
     assert e["tydzien"].native_value == "19.10–25.10"
     assert e["tydzien"].extra_state_attributes["dni"][0]["lekcje"][0]["przedmiot"] == "Matematyka"
