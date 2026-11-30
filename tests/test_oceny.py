@@ -12,6 +12,26 @@ def test_komentarz_z_opisu():
     assert oceny.komentarz_z_opisu(None) == ""
 
 
+def test_komentarz_gdy_librus_apix_skleil_linie():
+    # librus_apix usuwa "<br/>", wiec kolejne pola potrafia byc w jednej linii
+    opis = "Ocena: 4Kategoria: KartkówkaKomentarz: Popraw zeszytDodał: Nauczyciel"
+    assert oceny.komentarz_z_opisu(opis) == "Popraw zeszyt"
+
+
+def test_poprawy_z_opisu():
+    assert oceny.poprawy_z_opisu("Kategoria: Sprawdzian\nPoprawa oceny: 2 (Sprawdzian)\nWaga: 3") == [
+        {"ocena": "2", "kategoria": "Sprawdzian"}
+    ]
+    dwie = "Poprawa oceny: 1 (recytacja)Poprawa oceny: 2+ (recytacja)Komentarz: x"
+    assert oceny.poprawy_z_opisu(dwie) == [
+        {"ocena": "1", "kategoria": "recytacja"},
+        {"ocena": "2+", "kategoria": "recytacja"},
+    ]
+    assert oceny.poprawy_z_opisu("Poprawa oceny: np") == [{"ocena": "np", "kategoria": ""}]
+    assert oceny.poprawy_z_opisu("Ocena: 5") == []
+    assert oceny.poprawy_z_opisu(None) == []
+
+
 def test_waga_oceny():
     assert oceny.waga_oceny(3) == 3
     assert oceny.waga_oceny("2") == 2

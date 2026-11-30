@@ -221,10 +221,46 @@ export function normalizujOceny(wgPrzedmiotu, dzisIso, cfg) {
         waga: Number.isFinite(waga) ? waga : null,
         liczy: typeof g.liczy_sie === "boolean" ? g.liczy_sie : null,
         nowa: Boolean(data && dzis && dniMiedzy(data, dzis) <= cfg.dni_nowe && dniMiedzy(data, dzis) >= 0),
+        poprawia: (Array.isArray(g.poprawa) ? g.poprawa : [])
+          .filter((p) => p && typeof p === "object" && String(p.ocena ?? "").trim())
+          .map((p) => ({ ocena: String(p.ocena).trim(), kategoria: String(p.kategoria ?? "").trim(), id: null })),
+        poprawionaNa: null,
+        poprawionaId: null,
       });
     });
   }
-  return wynik;
+  return polaczPoprawy(wynik);
+}
+
+/**
+ * Łączy poprawę z oceną pierwotną. Librus podaje w poprawie tylko starą ocenę i jej kategorię,
+ * więc szukamy w tym samym przedmiocie najpóźniejszej wcześniejszej oceny o tej wartości i kategorii,
+ * której nie przypisano jeszcze innej poprawie. Pierwotna dostaje poprawionaNa/poprawionaId,
+ * a wpis w poprawia - id pierwotnej (null, gdy jej nie ma, np. z poprzedniego semestru).
+ */
+export function polaczPoprawy(oceny) {
+  const zajete = new Set();
+  const wgCzasu = [...oceny].sort((a, b) => (a.data ?? 0) - (b.data ?? 0) || a.kolejnosc - b.kolejnosc);
+  for (const popr of wgCzasu) {
+    for (const wpis of popr.poprawia) {
+      const kandydaci = wgCzasu.filter(
+        (o) =>
+          o !== popr &&
+          o.przedmiot === popr.przedmiot &&
+          !zajete.has(o.id) &&
+          normalizuj(o.ocena) === normalizuj(wpis.ocena) &&
+          (!wpis.kategoria || normalizuj(o.kategoria) === normalizuj(wpis.kategoria)) &&
+          (!o.data || !popr.data || o.data <= popr.data),
+      );
+      const pierwotna = kandydaci[kandydaci.length - 1];
+      if (!pierwotna) continue;
+      zajete.add(pierwotna.id);
+      wpis.id = pierwotna.id;
+      pierwotna.poprawionaNa = popr.ocena;
+      pierwotna.poprawionaId = popr.id;
+    }
+  }
+  return oceny;
 }
 
 /** Od najnowszej; przy tej samej dacie późniejsza w Librusie wyżej, oceny bez daty na końcu. */
@@ -277,14 +313,47 @@ function odznaka(g, mala = false) {
   const opisowa = klasaOceny(g.ocena) === "oinne" && g.ocena.length > 3;
   const tekst = opisowa ? "op." : g.ocena || "?";
   const nieLiczy = g.liczy === false || wartoscOceny(g.ocena) === null;
-  return `<span class="badge ${klasaOceny(g.ocena)} w${w}${mala ? " mala" : ""}${nieLiczy ? " nie-liczy" : ""}" title="${esc(g.ocena)}">${esc(tekst)}</span>`;
+  const tytul = g.poprawionaNa ? `${g.ocena}, poprawiona na ${g.poprawionaNa}` : g.ocena;
+  return `<span class="badge ${klasaOceny(g.ocena)} w${w}${mala ? " mala" : ""}${nieLiczy ? " nie-liczy" : ""}${g.poprawionaNa ? " poprawiona" : ""}" title="${esc(tytul)}">${esc(tekst)}</span>`;
+}
+
+/** Stara ocena przed poprawą: mała, przekreślona, ze strzałką. */
+function staraOcena(ocena) {
+  return `<span class="badge ${klasaOceny(ocena)} mala stara" title="${esc(`poprawa oceny ${ocena}`)}">${esc(ocena)}</span><span class="strzalka-popr" aria-hidden="true">→</span>`;
+}
+
+/** Odznaki przedmiotu w kolejności Librusa; pierwotna i poprawa stoją razem jak w Librusie: [2 → 4]. */
+export function odznakiPrzedmiotu(lista) {
+  const wgId = new Map(lista.map((g) => [g.id, g]));
+  const pokazane = new Set();
+  const czesci = [];
+  for (const g of lista) {
+    if (pokazane.has(g.id)) continue;
+    pokazane.add(g.id);
+    if (g.poprawionaId && wgId.has(g.poprawionaId)) {
+      const nowa = wgId.get(g.poprawionaId);
+      pokazane.add(nowa.id);
+      czesci.push(`<span class="para" title="${esc(`${g.ocena} poprawiona na ${nowa.ocena}`)}">${odznaka(g, true)}<span class="strzalka-popr" aria-hidden="true">→</span>${nowa.poprawia.filter((p) => !p.id).map((p) => staraOcena(p.ocena)).join("")}${odznaka(nowa, true)}</span>`);
+      continue;
+    }
+    const bezPierwotnej = g.poprawia.filter((p) => !p.id);
+    czesci.push(bezPierwotnej.length
+      ? `<span class="para">${bezPierwotnej.map((p) => staraOcena(p.ocena)).join("")}${odznaka(g, true)}</span>`
+      : odznaka(g, true));
+  }
+  return czesci.join("");
 }
 
 function wierszOceny(g, m, { wPrzedmiocie = false } = {}) {
   const s = stylPrzedmiotu(g.przedmiot, m.cfg.przedmioty);
   const otw = m.ui.rozwiniete.has(g.id);
   const glowna = wPrzedmiocie ? esc(g.kategoria || "Ocena") : `${esc(s.emoji)} ${esc(g.przedmiot)}`;
-  const pod = wPrzedmiocie ? (g.data ? ddmm(g.data) : "") : esc(g.kategoria);
+  const podstawa = wPrzedmiocie ? (g.data ? ddmm(g.data) : "") : esc(g.kategoria);
+  const opisPoprawy = g.poprawia.length
+    ? `Poprawa oceny ${g.poprawia.map((p) => esc(p.ocena)).join(" i ")}`
+    : "";
+  const pod = [opisPoprawy, podstawa].filter(Boolean).join(" · ");
+  const znacznik = g.poprawionaNa ? `<span class="tag-popr">poprawiona na ${esc(g.poprawionaNa)}</span>` : "";
   const liczona = g.liczy !== false && wartoscOceny(g.ocena, m.cfg) !== null;
   const waga = liczona && g.waga
     ? `<span class="waga" title="waga ${esc(g.waga)}"><span class="dl">waga </span><span class="kr">×</span>${esc(g.waga)}</span>`
@@ -295,14 +364,16 @@ function wierszOceny(g, m, { wPrzedmiocie = false } = {}) {
       ${g.nauczyciel ? `<dt>Nauczyciel</dt><dd>${esc(g.nauczyciel)}</dd>` : ""}
       ${g.data ? `<dt>Data</dt><dd>${esc(ddmm(g.data))}.${g.data.getFullYear()}</dd>` : ""}
       <dt>Do średniej</dt><dd>${liczona ? `tak${g.waga ? `, waga ${esc(g.waga)}` : ""}` : "nie"}</dd>
+      ${g.poprawia.length ? `<dt>Poprawia</dt><dd>${g.poprawia.map((p) => `${esc(p.ocena)}${p.kategoria ? ` (${esc(p.kategoria)})` : ""}`).join(", ")}</dd>` : ""}
+      ${g.poprawionaNa ? `<dt>Poprawiona na</dt><dd>${esc(g.poprawionaNa)}</dd>` : ""}
       ${g.komentarz ? `<dt>Komentarz</dt><dd>${esc(g.komentarz)}</dd>` : ""}
     </dl>`
     : "";
   return `<li class="oc${otw ? " otwarta" : ""}" style="--akcent:${esc(s.akcent)};--tlo:${esc(s.tlo)}">
     <button class="oc-btn" data-akcja="rozwin" data-id="${esc(g.id)}" aria-expanded="${otw}">
-      <span class="oceny-slot">${odznaka(g)}</span>
+      <span class="oceny-slot">${g.poprawia.map((p) => staraOcena(p.ocena)).join("")}${odznaka(g)}</span>
       <span class="tresc">
-        <span class="linia"><span class="glowna">${glowna}</span>${g.nowa ? `<span class="nowe">nowa</span>` : ""}</span>
+        <span class="linia"><span class="glowna">${glowna}</span>${g.nowa ? `<span class="nowe">nowa</span>` : ""}${znacznik}</span>
         ${pod ? `<span class="kat">${pod}</span>` : ""}
       </span>
       ${waga}
@@ -434,7 +505,7 @@ function widokPrzedmiotow(m) {
           <span class="p-sr">${liczbaPl(p.sr?.sr)}${tr}</span>
           <span class="chevron" aria-hidden="true">${otw ? "▴" : "▾"}</span>
         </span>
-        <span class="p-oceny">${p.lista.map((g) => odznaka(g, true)).join("")}</span>
+        <span class="p-oceny">${odznakiPrzedmiotu(p.lista)}</span>
       </button>
       ${otw
         ? `<div class="p-szczegoly">${wykresSvg(p.lista, m, p.nazwa)}${blokIle(p.sr, cfg)}
@@ -526,7 +597,7 @@ button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline
 .oc.otwarta { background: var(--tlo); }
 .oc-btn { display: flex; width: 100%; gap: 10px; align-items: center; min-height: 52px; padding: 6px 10px;
   border: 0; background: none; text-align: left; cursor: pointer; border-radius: 0 8px 8px 0; }
-.oceny-slot { display: flex; align-items: center; justify-content: center; flex: none; min-width: 40px; }
+.oceny-slot { display: flex; align-items: center; justify-content: center; flex: none; min-width: 40px; gap: 1px; }
 .tresc { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .linia { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .glowna { font-weight: 500; }
@@ -552,6 +623,13 @@ button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline
 .o5, .o6 { background: var(--success-color, #43a047); color: #fff; }
 .oinne { background: transparent; border-color: var(--disabled-text-color, #9e9e9e); color: var(--secondary-text-color); font-size: .8rem; }
 .badge.nie-liczy { opacity: .75; border-style: dashed; }
+.badge.poprawiona, .badge.stara { opacity: .6; text-decoration: line-through; text-decoration-thickness: 2px; }
+.badge.stara { min-width: 22px; height: 22px; font-size: .75rem; border-radius: 5px; box-shadow: none; }
+.strzalka-popr { margin: 0 2px; color: var(--secondary-text-color); font-size: .8rem; font-weight: 700; }
+.para { display: inline-flex; align-items: center; padding: 1px 3px; border-radius: 8px;
+  border: 1px dashed var(--secondary-text-color, #727272); }
+.tag-popr { padding: 1px 7px; border-radius: 10px; font-size: .7rem; font-weight: 600; color: var(--secondary-text-color);
+  border: 1px solid var(--divider-color, #ccc); }
 .przedmioty { display: grid; gap: 8px; align-items: start; }
 .przedmiot { border-left: 4px solid var(--akcent); border-radius: 0 10px 10px 0; background: var(--tlo); }
 .p-naglowek { display: flex; flex-direction: column; gap: 6px; width: 100%; min-height: 56px; padding: 10px 12px;
@@ -603,6 +681,30 @@ button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline
 `;
 
 // ---------- element karty ----------
+
+/** Selektor CSS przycisku po atrybutach data-* (ten sam przycisk po przerysowaniu). */
+export function selektorAkcji(dataset) {
+  const cudzyslow = (v) => `"${String(v).replace(/["\\]/g, "\\$&")}"`;
+  return ["akcja", "id", "p", "t"]
+    .filter((k) => dataset?.[k] !== undefined)
+    .map((k) => `[data-${k}=${cudzyslow(dataset[k])}]`)
+    .join("");
+}
+
+/** Najbliższy przodek z własnym paskiem przewijania, także przez granice shadow DOM. */
+function przewijanyPrzodek(el) {
+  let n = el;
+  while (n) {
+    n = n.parentNode || n.host || null;
+    if (!n || n.nodeType !== 1) continue;
+    const styl = getComputedStyle(n);
+    if (/(auto|scroll)/.test(styl.overflowY) && n.scrollHeight > n.clientHeight) return n;
+  }
+  const doc = el.ownerDocument;
+  return doc?.scrollingElement && doc.scrollingElement.scrollHeight > doc.scrollingElement.clientHeight
+    ? doc.scrollingElement
+    : null;
+}
 
 const Baza = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
 
@@ -666,6 +768,7 @@ export class LibrusOcenyCard extends Baza {
   _obsluzKlik(e) {
     const el = e.target?.closest?.("[data-akcja]");
     if (!el) return;
+    const kotwica = { selektor: selektorAkcji(el.dataset), gora: el.getBoundingClientRect?.().top ?? null };
     const ui = this._ui;
     const { id, p, t } = el.dataset;
     const przelacz = (zbior, k) => (zbior.has(k) ? zbior.delete(k) : zbior.add(k));
@@ -693,6 +796,29 @@ export class LibrusOcenyCard extends Baza {
         return;
     }
     this._render();
+    this._przywrocPozycje(kotwica);
+  }
+
+  /**
+   * Po przerysowaniu (innerHTML) przeglądarka gubi fokus i potrafi przeskoczyć na górę widoku.
+   * Oddajemy fokus temu samemu przyciskowi (bez przewijania) i korygujemy przewinięcie tak,
+   * żeby dotknięty element został w tym samym miejscu ekranu.
+   */
+  _przywrocPozycje(kotwica) {
+    if (!kotwica?.selektor || !this.shadowRoot?.querySelector) return;
+    const el = this.shadowRoot.querySelector(kotwica.selektor);
+    if (!el) return;
+    try {
+      el.focus?.({ preventScroll: true });
+    } catch (_) {
+      // starsze przeglądarki bez preventScroll
+    }
+    if (kotwica.gora === null) return;
+    const roznica = el.getBoundingClientRect().top - kotwica.gora;
+    if (Math.abs(roznica) < 1) return;
+    const przewijany = przewijanyPrzodek(this);
+    if (przewijany) przewijany.scrollTop += roznica;
+    else globalThis.scrollBy?.(0, roznica);
   }
 
   _model() {

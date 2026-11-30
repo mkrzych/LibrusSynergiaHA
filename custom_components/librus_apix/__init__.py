@@ -40,7 +40,7 @@ from .const import (
     ZADANIA_WSTECZ_DNI,
 )
 from .karta import async_register_frontend
-from .oceny import komentarz_z_opisu, liczy_sie, waga_oceny
+from .oceny import komentarz_z_opisu, liczy_sie, poprawy_z_opisu, waga_oceny
 from .plan import normalizuj_tydzien, poniedzialek
 
 _LOGGER = logging.getLogger(__name__)
@@ -198,6 +198,7 @@ class LibrusApiClient:
                                 'weight': waga_oceny(getattr(grade, 'weight', None)),
                                 'counts': liczy_sie(getattr(grade, 'counts', None)),
                                 'comment': komentarz_z_opisu(getattr(grade, 'desc', '')),
+                                'improves': poprawy_z_opisu(getattr(grade, 'desc', '')),
                                 'type': 'numeric'
                             })
 
@@ -221,6 +222,7 @@ class LibrusApiClient:
                                     'weight': None,
                                     'counts': None,
                                     'comment': komentarz_z_opisu(getattr(desc_grade, 'desc', '')),
+                                    'improves': poprawy_z_opisu(getattr(desc_grade, 'desc', '')),
                                     'type': 'descriptive'
                                 })
 

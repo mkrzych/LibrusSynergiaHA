@@ -172,3 +172,62 @@ test("błąd i brak ocen", () => {
   assert.match(M.budujHtml(model({})), /Brak ocen w tym semestrze/);
   assert.match(M.budujHtml({ ...model({}), wersjaIntegracji: "1.0.0" }), /różni się od integracji/);
 });
+
+test("polaczPoprawy: najpóźniejsza wcześniejsza o tej wartości i kategorii, każda pierwotna raz", () => {
+  const oceny = M.normalizujOceny({
+    Polski: [
+      g("2", "2026-10-01", { kategoria: "Sprawdzian" }),
+      g("2", "2026-10-10", { kategoria: "Kartkówka" }),
+      g("2", "2026-10-15", { kategoria: "Sprawdzian" }),
+      g("4", "2026-11-01", { kategoria: "Sprawdzian", poprawa: [{ ocena: "2", kategoria: "Sprawdzian" }] }),
+      g("5", "2026-11-05", { kategoria: "Sprawdzian", poprawa: [{ ocena: "2", kategoria: "sprawdzian" }] }),
+      g("3", "2026-11-06", { poprawa: [{ ocena: "1", kategoria: "Kartkówka" }, null, { ocena: "" }] }),
+    ],
+    Inny: [g("2", "2026-10-01", { kategoria: "Sprawdzian" })],
+  }, DZIS, CFG);
+  const [s1, k, s2, p4, p5, p3] = oceny;
+  assert.equal(s2.poprawionaNa, "4");
+  assert.equal(s1.poprawionaNa, "5");
+  assert.equal(k.poprawionaNa, null);
+  assert.equal(p4.poprawia[0].id, s2.id);
+  assert.equal(p5.poprawia[0].id, s1.id);
+  assert.deepEqual(p3.poprawia, [{ ocena: "1", kategoria: "Kartkówka", id: null }]);
+  assert.equal(oceny[6].poprawionaNa, null); // inny przedmiot
+});
+
+test("odznakiPrzedmiotu i wiersze pokazują, co na co poprawiono", () => {
+  const dane = {
+    Polski: [
+      g("2", "2026-10-15", { kategoria: "Sprawdzian", waga: 3 }),
+      g("4", "2026-11-27", { kategoria: "Sprawdzian", waga: 3, poprawa: [{ ocena: "2", kategoria: "Sprawdzian" }] }),
+      g("3", "2026-11-28", { poprawa: [{ ocena: "1", kategoria: "Kartkówka" }] }),
+    ],
+  };
+  const m = model(dane, { tryb: "przedmioty", otwarte: new Set(["Polski"]) });
+  const odznaki = M.odznakiPrzedmiotu(m.oceny);
+  assert.equal((odznaki.match(/class="para"/g) || []).length, 2);
+  assert.match(odznaki, /title="2 poprawiona na 4"/);
+  assert.match(odznaki, /badge o1 mala stara/);
+  const html = M.budujHtml(m);
+  assert.match(html, /poprawiona na 4/);
+  assert.match(html, /Poprawa oceny 2/);
+  assert.match(html, /badge o2 w3 poprawiona/);
+  m.ui.rozwiniete.add(m.oceny[1].id);
+  assert.match(M.budujHtml(m), /<dt>Poprawia<\/dt><dd>2 \(Sprawdzian\)<\/dd>/);
+  const os = M.budujHtml({ ...m, ui: { ...m.ui, tryb: "os" } });
+  assert.match(os, /badge o2 mala stara/);
+});
+
+test("poprawa: escapowanie danych z Librusa", () => {
+  const zle = "<img src=x onerror=alert(1)>";
+  const m = model({ P: [g("4", "2026-11-28", { poprawa: [{ ocena: zle, kategoria: zle }] })] }, { tryb: "przedmioty", otwarte: new Set(["P"]) });
+  m.ui.rozwiniete.add(m.oceny[0].id);
+  assert.doesNotMatch(M.budujHtml(m), /<img/);
+  assert.doesNotMatch(M.budujHtml({ ...m, ui: { ...m.ui, tryb: "os" } }), /<img/);
+});
+
+test("selektorAkcji odtwarza przycisk po przerysowaniu", () => {
+  assert.equal(M.selektorAkcji({ akcja: "rozwin", id: "Język polski|3" }), '[data-akcja="rozwin"][data-id="Język polski|3"]');
+  assert.equal(M.selektorAkcji({ akcja: "otworz", p: 'a"b\\c' }), '[data-akcja="otworz"][data-p="a\\"b\\\\c"]');
+  assert.equal(M.selektorAkcji({ akcja: "wiecej" }), '[data-akcja="wiecej"]');
+});

@@ -59,7 +59,7 @@ Dane odświeżają się **co 2 godziny**. Pierwsze uruchomienie tylko zapamiętu
 |--------|------|-------|
 | `sensor.informacje_o_uczniu` | imię i nazwisko | klasa, wychowawca, szkoła w atrybutach |
 | `sensor.szczesliwy_numerek` | numer | |
-| `sensor.oceny` | liczba ocen | wszystkie oceny bieżącego semestru (z wagą, „licz do średniej” i komentarzem), źródło `librus-oceny-card` |
+| `sensor.oceny` | liczba ocen | wszystkie oceny bieżącego semestru (z wagą, „licz do średniej”, komentarzem i poprawami), źródło `librus-oceny-card` |
 | `sensor.srednia_ocen` | średnia globalna | wykres historii |
 | `sensor.<przedmiot>` | lista ocen, np. „4, 3+, 5" | |
 | `sensor.srednia_<przedmiot>` | średnia z przedmiotu | wykres historii |
@@ -191,6 +191,8 @@ Oceny w dwóch trybach przełączanych u góry karty:
 - **🕒 Oś czasu**: oceny od najnowszej, pogrupowane po dniach (Dziś / Wczoraj / Poniedziałek 23.11), z kategorią („za co”), wagą i oznaczeniem nowych. Pasek przedmiotów filtruje listę, a dotknięcie oceny pokazuje nauczyciela, datę, wagę i komentarz. Podsumowanie u góry: liczba ocen i średnia z ostatnich 7 dni oraz ostrzeżenie o ocenach 1–2.
 - **📚 Przedmioty**: każdy przedmiot ze średnią ważoną, strzałką trendu (ostatnie 30 dni wobec całego semestru) i ocenami w kolejności dodania. Przedmioty poniżej progu są na górze z odznaką „zagrożenie”. Po rozwinięciu: wykres średniej narastająco (dotknij kropki, by zobaczyć ocenę), podpowiedź „ile potrzeba ze sprawdzianu, żeby podnieść średnią” i lista ocen.
 
+Poprawione oceny są oznaczone jak w Librusie: w widoku przedmiotów stara i nowa ocena stoją razem w ramce (przekreślona 2 → 4), a na liście przy poprawie widać „Poprawa oceny 2”, a przy starej ocenie „poprawiona na 4”.
+
 Kolory ocen: 1–2 czerwone, 3 pomarańczowe, 4 jasnozielone, 5–6 zielone, oceny nieliczone do średniej (np. „np”, „bz”) szare z przerywaną ramką. Większa odznaka oznacza wyższą wagę. Karta korzysta z kolorów motywu Home Assistanta i tych samych kolorów przedmiotów co `librus-card`. Ma edytor wizualny.
 
 ```yaml
@@ -224,7 +226,7 @@ views:
 
 Jedna karta pokazuje jednego ucznia. Dla kilkorga dzieci dodaj osobne karty z różnym `entity` (zwykle `sensor.oceny`, `sensor.oceny_2`...).
 
-Karta czyta atrybut `oceny_wg_przedmiotu` sensora `sensor.oceny`: dla każdego przedmiotu listę ocen z polami `ocena`, `data`, `kategoria`, `nauczyciel`, `waga`, `liczy_sie`, `komentarz`, `semestr`, `jest_nowa`. Integracja pobiera oceny bieżącego semestru.
+Karta czyta atrybut `oceny_wg_przedmiotu` sensora `sensor.oceny`: dla każdego przedmiotu listę ocen z polami `ocena`, `data`, `kategoria`, `nauczyciel`, `waga`, `liczy_sie`, `komentarz`, `poprawa` (lista poprawianych ocen: `ocena` i `kategoria`), `semestr`, `jest_nowa`. Integracja pobiera oceny bieżącego semestru.
 
 ### Podgląd bez Home Assistanta
 

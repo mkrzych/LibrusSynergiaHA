@@ -234,7 +234,8 @@ def test_grades_waga_liczenie_i_komentarz(klient, monkeypatch):
     monkeypatch.setattr(pkg, "_current_semester", lambda: 1)
     liczbowa = SimpleNamespace(
         grade="5", date="2026-10-01", category="Sprawdzian", teacher="Nauczyciel", semester=1,
-        weight=3, counts=True, href="/x", desc="Ocena: 5\nKomentarz: Dobra praca\nWaga: 3",
+        weight=3, counts=True, href="/x",
+        desc="Ocena: 5\nPoprawa oceny: 2 (Sprawdzian)\nKomentarz: Dobra praca\nWaga: 3",
     )
     inny_semestr = SimpleNamespace(**{**vars(liczbowa), "semester": 2})
     opisowa = SimpleNamespace(grade="4+", date="2026-10-02", teacher="N", semester=1, href="",
@@ -245,4 +246,5 @@ def test_grades_waga_liczenie_i_komentarz(klient, monkeypatch):
     assert len(oceny) == 2
     mat, plast = oceny
     assert (mat["weight"], mat["counts"], mat["comment"]) == (3, True, "Dobra praca")
-    assert (plast["weight"], plast["counts"], plast["comment"]) == (None, None, "Brawo")
+    assert mat["improves"] == [{"ocena": "2", "kategoria": "Sprawdzian"}]
+    assert (plast["weight"], plast["counts"], plast["comment"], plast["improves"]) == (None, None, "Brawo", [])

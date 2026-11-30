@@ -49,7 +49,8 @@ class FakeClient:
     async def async_get_grades(self):
         return [{"subject": "Matematyka", "grade": "5", "date": "2026-10-01", "category": "T",
                  "teacher": "X", "semester": 2, "type": "numeric",
-                 "weight": 3, "counts": True, "comment": "Dobra praca"}]
+                 "weight": 3, "counts": True, "comment": "Dobra praca",
+                 "improves": [{"ocena": "2", "kategoria": "T"}]}]
 
     async def async_get_messages(self, count=10):
         return []
@@ -122,6 +123,7 @@ def test_oceny_maja_wage_liczenie_i_komentarz_dla_karty(koordynator):
     k, _, _ = koordynator
     ocena = odswiez(k)["oceny_wg_przedmiotu"]["Matematyka"][0]
     assert (ocena["waga"], ocena["liczy_sie"], ocena["komentarz"]) == (3, True, "Dobra praca")
+    assert ocena["poprawa"] == [{"ocena": "2", "kategoria": "T"}]
     attrs = sensor.LibrusOcenySensor(k, SimpleNamespace(entry_id="e1")).extra_state_attributes
     assert attrs["wersja_integracji"] == load("const").VERSION
     assert attrs["oceny_wg_przedmiotu"]["Matematyka"][0]["waga"] == 3

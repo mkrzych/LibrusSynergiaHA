@@ -44,11 +44,14 @@ const oceny_wg_przedmiotu = {
     o("2", "Kartkówka", 1, 10), o("2", "Odpowiedź ustna", 2, 1, { komentarz: "Brak przygotowania do lekcji." })],
   "Język angielski": [o("5", "Kartkówka", 1, 78), o("5", "Wypowiedź pisemna", 2, 65), o("6", "Konkurs", 1, 60),
     o("5", "Sprawdzian", 3, 30), o("5+", "Projekt", 2, 15), o("3+", "Kartkówka", 1, 0)],
-  "Język polski": [o("4", "Wypracowanie", 2, 72), o("4-", "Sprawdzian", 3, 45),
-    o("np", "Nieprzygotowanie", 0, 25, { liczy_sie: false }), o("4", "Sprawdzian", 3, 5)],
+  "Język polski": [o("4", "Wypracowanie", 2, 72), o("2", "Sprawdzian", 3, 45, { liczy_sie: false }),
+    o("np", "Nieprzygotowanie", 0, 25, { liczy_sie: false }),
+    o("4", "Sprawdzian", 3, 5, { poprawa: [{ ocena: "2", kategoria: "Sprawdzian" }] })],
   "Historia": [o("4", "Kartkówka", 1, 60), o("bz", "Brak zadania", 0, 18, { liczy_sie: false }), o("3", "Kartkówka", 1, 1)],
   "Biologia": [o("5", "Sprawdzian", 3, 50), o("4+", "Odpowiedź ustna", 2, 12)],
-  "Fizyka": [o("3", "Kartkówka", 1, 40), o("1", "Kartkówka", 1, 22), o("3-", "Sprawdzian", 3, 8)],
+  "Fizyka": [o("3", "Kartkówka", 1, 40), o("1", "Kartkówka", 1, 22), o("3-", "Sprawdzian", 3, 8),
+    // poprawa oceny z poprzedniego semestru (pierwotnej nie ma na liście)
+    o("3", "Kartkówka", 1, 2, { poprawa: [{ ocena: "1", kategoria: "Kartkówka" }, { ocena: "2", kategoria: "Kartkówka" }] })],
   "Wychowanie fizyczne": [o("6", "Aktywność", 1, 30), o("5", "Sprawdzian", 1, 5)],
   "Informatyka": [o("<b>5</b>", "<img src=x onerror=alert(1)>", 1, 3)],
 };

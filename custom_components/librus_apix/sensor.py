@@ -521,6 +521,7 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
                         "waga": grade.get("weight"),
                         "liczy_sie": grade.get("counts"),
                         "komentarz": grade.get("comment", ""),
+                        "poprawa": list(grade.get("improves") or []),
                     })
 
             wiadomosci = (
