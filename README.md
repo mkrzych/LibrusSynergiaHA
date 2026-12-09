@@ -20,6 +20,7 @@ Integracja Home Assistant z dziennikiem **Librus Synergia**: oceny, średnie, fr
 | 📲 **Blueprinty** | gotowe powiadomienia na telefon importowane jednym kliknięciem: nowości w dzienniku, wieczorny plecak, przypomnienie przed sprawdzianem, zmiany w planie |
 | 🧒 **Trzy karty** | `librus-card` (dashboard dziecka), `librus-terminarz-card` i `librus-oceny-card` (oś czasu ocen i średnie ważone) instalują się razem z integracją |
 | 👧👦 **Wielu uczniów** | każde dziecko to osobny wpis integracji, a zdarzenia niosą imię ucznia i `entry_id` |
+| 🧸 **Przedszkole i zerówka** | konto bez modułu ocen działa: wiadomości, terminarz, ogłoszenia i reszta bez ocen. Gdy dziecko pójdzie do szkoły, oceny włączą się same |
 
 ## 📦 Instalacja
 
@@ -49,6 +50,14 @@ Wymagania: Home Assistant **2024.8.0** lub nowszy.
 
 Dane odświeżają się **co 2 godziny**. Pierwsze uruchomienie tylko zapamiętuje stan, więc nie dostaniesz lawiny powiadomień o starych ocenach. Zapamiętane elementy (oceny, wiadomości, zadania, terminarz, nieobecności) są zapisywane trwale, więc po restarcie Home Assistanta zdarzenia o rzeczach, które pojawiły się w Librusie w czasie przerwy, zostaną wysłane (maksymalnie 20 najnowszych danego rodzaju). Drugie dziecko dodajesz jako kolejny wpis integracji (jeden login = jeden wpis).
 
+### 🧸 Przedszkole i zerówka
+
+Konto dziecka w przedszkolu lub zerówce nie ma w Librusie sekcji „Oceny”. Integracja rozpoznaje to po menu Synergii i działa bez ocen: `sensor.oceny` pokazuje 0 z atrybutem `oceny_dostepne: false`, `sensor.srednia_ocen` jest niedostępny, a karta ocen wyświetla „To konto nie ma w Librusie modułu ocen”. Pozostałe dane (wiadomości, terminarz, ogłoszenia, frekwencja, zadania) działają normalnie.
+
+Brak modułu jest sprawdzany przy każdym odświeżeniu, więc gdy dziecko pójdzie do szkoły i ten sam login dostanie oceny, integracja przełączy się sama. Pierwsze pobrane oceny tylko zapamięta (bez lawiny powiadomień), przeładuje się raz, żeby utworzyć czujniki przedmiotów, a od następnego odświeżenia każda nowa ocena wyśle zdarzenie. Jeśli szkoła wyda nowy login, dodaj go jako nowy wpis integracji i usuń stary.
+
+Dla kont szkolnych nic się nie zmienia: menu jest sprawdzane tylko wtedy, gdy pobranie ocen się nie uda, a przy każdej wątpliwości (przerwa techniczna, wygasła sesja) integracja zachowuje się jak dotąd.
+
 ## 🧩 Encje
 
 > Identyfikatory powstają z nazw w Librusie. Jeśli Twoje wyglądają inaczej, sprawdź je w **Narzędzia deweloperskie → Stany**.
@@ -59,8 +68,8 @@ Dane odświeżają się **co 2 godziny**. Pierwsze uruchomienie tylko zapamiętu
 |--------|------|-------|
 | `sensor.informacje_o_uczniu` | imię i nazwisko | klasa, wychowawca, szkoła w atrybutach |
 | `sensor.szczesliwy_numerek` | numer | |
-| `sensor.oceny` | liczba ocen | wszystkie oceny bieżącego semestru (z wagą, „licz do średniej”, komentarzem i poprawami), źródło `librus-oceny-card` |
-| `sensor.srednia_ocen` | średnia globalna | wykres historii |
+| `sensor.oceny` | liczba ocen | wszystkie oceny bieżącego semestru (z wagą, „licz do średniej”, komentarzem i poprawami), źródło `librus-oceny-card`; `oceny_dostepne: false` na koncie bez modułu ocen (przedszkole) |
+| `sensor.srednia_ocen` | średnia globalna | wykres historii; niedostępny na koncie bez modułu ocen |
 | `sensor.<przedmiot>` | lista ocen, np. „4, 3+, 5" | |
 | `sensor.srednia_<przedmiot>` | średnia z przedmiotu | wykres historii |
 | `sensor.frekwencja` | % frekwencji | atrybuty `semestr_1`, `semestr_2` |
@@ -455,6 +464,8 @@ logger:
 ```
 
 **Błąd logowania.** Sprawdź login i hasło w przeglądarce. Po zmianach po stronie Librusa może być potrzebna nowsza wersja `librus-apix`. Integracja wymaga `>=1.5.2`.
+
+**Przedszkole: nie ma ocen ani czujników przedmiotów.** To prawidłowe, konto przedszkolne nie ma w Librusie modułu ocen (patrz [Przedszkole i zerówka](#-przedszkole-i-zerówka)). W starszych wersjach takie konto kończyło się błędem „Nie udało się pobrać ocen i brak danych w cache”; od 2.3.0 integracja startuje bez ocen.
 
 **Nie widzę encji.** Szukaj po części nazwy w **Narzędzia deweloperskie → Stany**. Nazwy zależą od języka i danych w dzienniku.
 

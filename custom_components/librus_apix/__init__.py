@@ -33,6 +33,7 @@ from librus_apix.helpers import no_access_check
 from .const import (
     BLOKADA_LOGOWANIA_S,
     DOMAIN,
+    MODUL_NIEDOSTEPNY,
     SCAN_INTERVAL,
     SZCZEGOLY_TERMINARZA_LIMIT,
     SZCZEGOLY_TERMINARZA_TTL_S,
@@ -40,6 +41,7 @@ from .const import (
     ZADANIA_WSTECZ_DNI,
 )
 from .karta import async_register_frontend
+from .moduly import HREF_OCENY, modul_w_menu
 from .oceny import komentarz_z_opisu, liczy_sie, poprawy_z_opisu, waga_oceny
 from .plan import normalizuj_tydzien, poniedzialek
 
@@ -160,8 +162,36 @@ class LibrusApiClient:
             _LOGGER.error("Authentication failed: %s\n%s", ex, traceback.format_exc())
             return False
 
+    def _modul_ocen_w_menu(self) -> Optional[bool]:
+        """Sprawdz menu strony glownej Synergii w biezacej sesji (blokujace, do executora)."""
+        resp = self._client.get(self._client.INDEX_URL)
+        return modul_w_menu(resp.text or "", HREF_OCENY, str(getattr(resp, "url", "") or ""))
+
+    async def _async_brak_modulu_ocen(self) -> bool:
+        """True tylko, gdy menu Synergii na pewno nie ma modulu ocen (np. konto przedszkolne).
+
+        Wolane wylacznie po nieudanym pobraniu ocen. Kazda watpliwosc (blad, brak menu) daje False,
+        a wtedy obowiazuje dotychczasowa obsluga bledu.
+        """
+        if not self._client:
+            return False
+        try:
+            loop = asyncio.get_running_loop()
+            wynik = await loop.run_in_executor(None, self._modul_ocen_w_menu)
+        except Exception as ex:  # noqa: BLE001 - detektor nigdy nie moze psuc pobierania
+            _LOGGER.debug("Nie udalo sie sprawdzic menu Synergii: %s", ex)
+            return False
+        if wynik is False:
+            _LOGGER.info(
+                "Konto nie ma modulu ocen w Synergii (np. przedszkole) - oceny pominiete w tym cyklu"
+            )
+        return wynik is False
+
     async def async_get_grades(self):
-        """Get grades from Librus."""
+        """Get grades from Librus.
+
+        Zwraca liste ocen, None przy bledzie albo MODUL_NIEDOSTEPNY, gdy konto nie ma modulu ocen.
+        """
         for attempt in range(2):
             try:
                 if not self._client or not self._token:
@@ -229,6 +259,8 @@ class LibrusApiClient:
                 return all_grades
 
             except TokenError as ex:
+                if await self._async_brak_modulu_ocen():
+                    return MODUL_NIEDOSTEPNY
                 _LOGGER.warning(
                     "Token expired fetching grades (attempt %d/2), re-authenticating...",
                     attempt + 1,
@@ -238,6 +270,8 @@ class LibrusApiClient:
                     _LOGGER.error("Failed to get grades after re-authentication.")
                     return None
             except Exception as ex:
+                if await self._async_brak_modulu_ocen():
+                    return MODUL_NIEDOSTEPNY
                 _LOGGER.error(
                     "Failed to get grades (attempt %d/2): %s\n%s",
                     attempt + 1, ex, traceback.format_exc(),

@@ -408,7 +408,7 @@ function widokOsi(m) {
     })
     .join("");
   const wiecej = lista.length > limit ? `<button class="wiecej" data-akcja="wiecej">Pokaż starsze (${lista.length - limit})</button>` : "";
-  return chipsy + (tresc || `<div class="pusto">Brak ocen w tym semestrze.</div>`) + wiecej;
+  return chipsy + (tresc || pustoOcen(m)) + wiecej;
 }
 
 export function wykresSvg(lista, m, nazwa) {
@@ -484,10 +484,18 @@ export function wierszePrzedmiotow(oceny, dzisIso, cfg) {
     .sort((a, b) => b.zagrozony - a.zagrozony || a.nazwa.localeCompare(b.nazwa, "pl"));
 }
 
+/** Pusty widok: brak ocen w semestrze albo konto bez modułu ocen (np. przedszkole). */
+export function pustoOcen(m) {
+  if (m?.brakModulu) {
+    return `<div class="pusto">To konto nie ma w Librusie modułu ocen (np. przedszkole). Oceny pojawią się tu same, gdy Librus je udostępni.</div>`;
+  }
+  return `<div class="pusto">Brak ocen w tym semestrze.</div>`;
+}
+
 function widokPrzedmiotow(m) {
   const { cfg, ui } = m;
   const wiersze = wierszePrzedmiotow(m.oceny, m.dzisIso, cfg);
-  if (!wiersze.length) return `<div class="pusto">Brak ocen w tym semestrze.</div>`;
+  if (!wiersze.length) return pustoOcen(m);
   return `<div class="przedmioty">${wiersze
     .map((p) => {
       const s = stylPrzedmiotu(p.nazwa, cfg.przedmioty);
@@ -830,6 +838,7 @@ export class LibrusOcenyCard extends Baza {
     let oceny = [];
     let semestr = null;
     let wersjaIntegracji = null;
+    let brakModulu = false;
     if (!this._hass) blad = "Wczytywanie…";
     else if (!id) blad = "Nie znaleziono sensora Oceny. Ustaw pole „entity”.";
     else if (!st || st.state === "unavailable" || st.state === "unknown") blad = `Encja ${id} jest niedostępna`;
@@ -837,8 +846,9 @@ export class LibrusOcenyCard extends Baza {
       oceny = normalizujOceny(st.attributes?.oceny_wg_przedmiotu, dzisIso, cfg);
       semestr = st.attributes?.semestr ?? null;
       wersjaIntegracji = st.attributes?.wersja_integracji ?? null;
+      brakModulu = st.attributes?.oceny_dostepne === false;
     }
-    return { cfg, ui: this._ui, oceny, dzisIso, semestr, wersjaIntegracji, blad };
+    return { cfg, ui: this._ui, oceny, dzisIso, semestr, wersjaIntegracji, brakModulu, blad };
   }
 
   _render() {

@@ -231,3 +231,9 @@ test("selektorAkcji odtwarza przycisk po przerysowaniu", () => {
   assert.equal(M.selektorAkcji({ akcja: "otworz", p: 'a"b\\c' }), '[data-akcja="otworz"][data-p="a\\"b\\\\c"]');
   assert.equal(M.selektorAkcji({ akcja: "wiecej" }), '[data-akcja="wiecej"]');
 });
+
+test("pusty widok: konto bez modułu ocen (przedszkole) ma własny komunikat", () => {
+  assert.match(M.pustoOcen({ brakModulu: true }), /nie ma w Librusie modułu ocen/);
+  assert.match(M.pustoOcen({ brakModulu: false }), /Brak ocen w tym semestrze/);
+  assert.match(M.pustoOcen(undefined), /Brak ocen w tym semestrze/);
+});

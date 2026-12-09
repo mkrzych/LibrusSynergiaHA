@@ -574,3 +574,104 @@ def test_ogloszenia_nieczytelny_store_wstrzymuje_zapis(koordynator, monkeypatch)
     except Exception:
         pass  # inne Store tez sa zepsute; liczy sie archiwum ogloszen
     assert k._ogloszenia_store.zapisane is None
+
+
+# ------------------------------------------- konto bez modulu ocen i przejscie do szkoly
+
+def _ocena(przedmiot, dzien):
+    return {"subject": przedmiot, "grade": "5", "date": f"2026-10-{dzien:02d}", "category": "T",
+            "teacher": "X", "semester": 2, "type": "numeric", "weight": 1, "counts": True,
+            "comment": "", "improves": []}
+
+
+class KlientPrzedszkolny(FakeClient):
+    def __init__(self):
+        super().__init__()
+        self.oceny = sensor.MODUL_NIEDOSTEPNY
+
+    async def async_get_grades(self):
+        return self.oceny
+
+
+def test_konto_bez_modulu_ocen_startuje_z_reszta_danych(koordynator):
+    k, _, _ = koordynator
+    klient = KlientPrzedszkolny()
+    k = _nowy_koordynator(klient)
+    data = odswiez(k)
+    assert data["oceny"] == [] and data["oceny_wg_przedmiotu"] == {}
+    assert data["oceny_dostepne"] is False
+    assert data["zadania_norm"] and data["terminarz"]  # reszta danych jest
+    assert k._seen_store.zapisane["oceny_zaladowane"] is False
+    wpis = SimpleNamespace(entry_id="e1", options={}, data={})
+    assert sensor.LibrusSredniaOcenSensor(k, wpis).available is False
+    assert sensor.LibrusOcenySensor(k, wpis).extra_state_attributes["oceny_dostepne"] is False
+
+
+def test_konto_szkolne_bez_ocen_przy_pierwszym_starcie_nadal_updatefailed(koordynator):
+    k, klient, _ = koordynator
+
+    async def brak():
+        return None
+    klient.async_get_grades = brak
+    with pytest.raises(sensor.UpdateFailed):
+        odswiez(k)
+
+
+def test_konto_szkolne_ma_oceny_dostepne(koordynator):
+    k, _, _ = koordynator
+    data = odswiez(k)
+    assert data["oceny_dostepne"] is True
+    assert k._seen_store.zapisane["oceny_zaladowane"] is True
+    k.hass.config_entries.async_schedule_reload.assert_not_called()
+
+
+def test_przedszkole_chwilowy_blad_nie_wywraca_integracji(koordynator):
+    klient = KlientPrzedszkolny()
+    k = _nowy_koordynator(klient)
+    odswiez(k)
+    klient.oceny = None  # np. przerwa techniczna, detektor nie mial pewnosci
+    data = odswiez(k)
+    assert data["oceny_dostepne"] is False and data["oceny"] == []
+
+
+def test_przejscie_do_szkoly_bez_lawiny_i_z_jednym_przeladowaniem(koordynator):
+    klient = KlientPrzedszkolny()
+    k = _nowy_koordynator(klient)
+    odswiez(k)
+    odswiez(k)
+    klient.oceny = [_ocena("Matematyka", d) for d in range(1, 11)]
+    data = odswiez(k)
+    assert data["oceny_dostepne"] is True and len(data["oceny"]) == 10
+    assert _zdarzenia(k.hass, sensor.EVENT_NOWA_OCENA) == []
+    k.hass.config_entries.async_schedule_reload.assert_called_once_with("e1")
+
+    klient.oceny = klient.oceny + [_ocena("Polski", 12)]
+    odswiez(k)
+    assert [z["przedmiot"] for z in _zdarzenia(k.hass, sensor.EVENT_NOWA_OCENA)] == ["Polski"]
+    k.hass.config_entries.async_schedule_reload.assert_called_once()
+
+
+def test_restart_w_przedszkolu_a_potem_oceny_sa_ciche(koordynator):
+    klient = KlientPrzedszkolny()
+    k = _nowy_koordynator(klient)
+    odswiez(k)
+    _ha_stub.Store.wczytane_wg_klucza = {k._seen_store.key: dict(k._seen_store.zapisane)}
+    klient.oceny = [_ocena("Matematyka", 1), _ocena("Matematyka", 2)]
+    k2 = _nowy_koordynator(klient)
+    odswiez(k2)
+    assert _zdarzenia(k2.hass, sensor.EVENT_NOWA_OCENA) == []
+
+
+def test_stary_store_bez_flagi_ocen_oglasza_nowe_oceny_jak_dotad(koordynator):
+    k, klient, _ = koordynator
+    odswiez(k)
+    stary = {p: v for p, v in k._seen_store.zapisane.items() if p != "oceny_zaladowane"}
+    _ha_stub.Store.wczytane_wg_klucza = {k._seen_store.key: stary}
+    nowa = _ocena("Fizyka", 9)
+
+    async def oceny():
+        return [nowa]
+    klient.async_get_grades = oceny
+    k2 = _nowy_koordynator(klient)
+    odswiez(k2)
+    assert [z["przedmiot"] for z in _zdarzenia(k2.hass, sensor.EVENT_NOWA_OCENA)] == ["Fizyka"]

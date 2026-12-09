@@ -24,6 +24,7 @@ from homeassistant.util import slugify
 
 from .const import (
     DOMAIN,
+    MODUL_NIEDOSTEPNY,
     SCAN_INTERVAL,
     SEEN_LIMIT_LAWINY,
     TIMETABLE_REFRESH,
@@ -232,6 +233,9 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
         self._seen_uwagi_ids: set = set()
         self._attendance_seeded: bool = False
         self._uwagi_seeded: bool = False
+        # Oceny maja wlasny cichy seed: konto bez modulu ocen (przedszkole) moze go dostac
+        # pozniej (dziecko idzie do szkoly) i wtedy stare oceny nie moga przyjsc jako nowe
+        self._oceny_seeded: bool = False
         self._first_run: bool = True
         self._seen_wczytane: bool = False
         self._seen_po_wczytaniu: bool = False  # pierwszy cykl po wczytaniu stanu ze Store
@@ -392,6 +396,7 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
             "frekwencja_zaladowana": self._attendance_seeded,
             "uwagi": sorted(self._seen_uwagi_ids),
             "uwagi_zaladowane": self._uwagi_seeded,
+            "oceny_zaladowane": self._oceny_seeded,
         }
 
     async def _async_wczytaj_seen(self) -> None:
@@ -417,6 +422,8 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
         if isinstance(zapisane.get("uwagi"), list):
             self._seen_uwagi_ids = {str(k) for k in zapisane["uwagi"]}
             self._uwagi_seeded = bool(zapisane.get("uwagi_zaladowane"))
+        # Stary Store (sprzed tej flagi) zapisaly tylko konta z ocenami: ich oceny sa juz zapamietane
+        self._oceny_seeded = bool(zapisane.get("oceny_zaladowane", True))
         self._first_run = False
         self._seen_po_wczytaniu = True
         self._seen_zapisane = self._seen_migawka()
@@ -493,11 +500,20 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
 
             prev = self.data or {}
 
-            if grades is None:
+            if grades == MODUL_NIEDOSTEPNY:
+                # Konto bez modulu ocen (np. przedszkole): reszta danych dziala, oceny puste.
+                # Nie zapamietujemy tego na stale - kazdy cykl sprawdza od nowa.
+                oceny = []
+                oceny_wg_przedmiotu = {}
+                oceny_ok = False
+                oceny_dostepne = False
+            elif grades is None:
                 # Zachowaj poprzednie dane o ocenach jesli dostepne, reszte zaktualizuj
-                if not prev.get("oceny"):
+                oceny_dostepne = prev.get("oceny_dostepne", True)
+                if not prev.get("oceny") and oceny_dostepne:
                     raise UpdateFailed("Nie udalo sie pobrac ocen i brak danych w cache")
-                _LOGGER.warning("Nie udalo sie pobrac ocen - uzywam poprzednich danych z cache")
+                if oceny_dostepne:
+                    _LOGGER.warning("Nie udalo sie pobrac ocen - uzywam poprzednich danych z cache")
                 oceny = prev.get("oceny", [])
                 oceny_wg_przedmiotu = prev.get("oceny_wg_przedmiotu", {})
                 student_info = student_info or prev.get("student_info")
@@ -505,6 +521,7 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
             else:
                 oceny = grades
                 oceny_ok = True
+                oceny_dostepne = True
                 # Grupuj oceny wg przedmiotu i oznacz nowe
                 oceny_wg_przedmiotu: Dict[str, List[Dict]] = {}
                 for grade in grades:
@@ -557,6 +574,7 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
                 "student_info": student_info,
                 "oceny": oceny,
                 "oceny_wg_przedmiotu": oceny_wg_przedmiotu,
+                "oceny_dostepne": oceny_dostepne,
                 "wiadomosci": wiadomosci,
                 "zadania": zadania,
                 "zadania_norm": zadania_norm,
@@ -569,21 +587,30 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
                 "semestr_biezacy": current_sem,
             }
 
+            # Oceny: pierwsze udane pobranie (swieza instalacja albo pojawienie sie modulu ocen
+            # na koncie przedszkolnym) tylko zapamietuje, bez powiadomien
+            oceny_do_zdarzen: List[Dict] = []
+            if oceny_ok:
+                if not self._oceny_seeded:
+                    self._oceny_seeded = True
+                    for grade in oceny:
+                        self._seen_grade_ids.add(_klucz_oceny(grade))
+                else:
+                    oceny_do_zdarzen = oceny
+
             # Pierwsze pobranie bez zapisanego stanu - tylko zapamietaj, nie wysylaj powiadomien
             if self._first_run:
                 self._first_run = False
                 for msg in wiadomosci:
                     if msg.get("href"):
                         self._seen_message_hrefs.add(msg["href"])
-                for grade in oceny:
-                    self._seen_grade_ids.add(_klucz_oceny(grade))
                 for zadanie in zadania_norm:
                     self._seen_homework_ids.add(zadanie["id"])
                 for zdarzenie in terminarz_przyszly:
                     self._seen_schedule_ids.add(_klucz_terminarza(zdarzenie))
             else:
                 base = self._event_base(student_info)
-                self._fire_events(wiadomosci, oceny if oceny_ok else [], base)
+                self._fire_events(wiadomosci, oceny_do_zdarzen, base)
                 self._fire_homework_events(zadania_norm, today, base)
                 self._fire_schedule_events(terminarz_przyszly, base)
 
@@ -631,6 +658,12 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
                 self._seen_uwagi_ids &= {u["id"] for u in uwagi_raw}
             self._seen_po_wczytaniu = False
             await self._async_zapisz_seen()
+
+            # Konto przedszkolne dostalo modul ocen (dziecko poszlo do szkoly): czujniki przedmiotow
+            # powstaja przy starcie platformy, wiec jednorazowo przeladuj wpis
+            if prev.get("oceny_dostepne") is False and oceny_dostepne and self.entry_id:
+                _LOGGER.info("Pojawil sie modul ocen - przeladowanie integracji (czujniki przedmiotow)")
+                self.hass.config_entries.async_schedule_reload(self.entry_id)
 
             return result
 
@@ -1010,6 +1043,7 @@ class LibrusOcenySensor(CoordinatorEntity, SensorEntity):
             "liczba_przedmiotow": len(oceny_wg_przedmiotu),
             "sa_nowe_oceny": sa_nowe,
             "semestr": data.get("semestr_biezacy"),
+            "oceny_dostepne": data.get("oceny_dostepne", True),
             "wersja_integracji": VERSION,
         }
 
@@ -1092,6 +1126,13 @@ class LibrusSredniaOcenSensor(CoordinatorEntity, SensorEntity):
     @property
     def device_info(self) -> Dict[str, Any]:
         return _device_info(self.coordinator, self._config_entry)
+
+    @property
+    def available(self) -> bool:
+        # Konto bez modulu ocen (przedszkole): srednia nie ma sensu, wiec encja jest niedostepna
+        if (self.coordinator.data or {}).get("oceny_dostepne") is False:
+            return False
+        return getattr(super(), "available", True)
 
     @property
     def native_value(self) -> Optional[float]:

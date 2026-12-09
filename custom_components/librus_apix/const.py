@@ -15,6 +15,10 @@ SCAN_INTERVAL = timedelta(hours=2)
 BLOKADA_LOGOWANIA_S = 30 * 60
 TIMETABLE_REFRESH = timedelta(hours=4)
 
+# Wynik pobierania ocen, gdy konto nie ma modulu ocen (np. przedszkole): menu Synergii
+# wczytalo sie poprawnie, ale nie ma w nim linku do ocen. Inny od None (blad) i od [] (brak ocen).
+MODUL_NIEDOSTEPNY = "modul_niedostepny"
+
 # Default values
 DEFAULT_MESSAGES_COUNT = 10
 

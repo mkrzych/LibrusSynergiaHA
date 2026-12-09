@@ -248,3 +248,55 @@ def test_grades_waga_liczenie_i_komentarz(klient, monkeypatch):
     assert (mat["weight"], mat["counts"], mat["comment"]) == (3, True, "Dobra praca")
     assert mat["improves"] == [{"ocena": "2", "kategoria": "Sprawdzian"}]
     assert (plast["weight"], plast["counts"], plast["comment"], plast["improves"]) == (None, None, "Brawo", [])
+
+
+# ------------------------------------------- konto bez modulu ocen (przedszkole)
+
+MENU_PRZEDSZKOLE = ('<div id="graphic-menu"><ul><li><a href="/ogloszenia">O</a></li>'
+                    '<li><a href="/wiadomosci">W</a></li><li><a href="/terminarz">T</a></li></ul></div>')
+MENU_SZKOLA = MENU_PRZEDSZKOLE.replace("</ul>", '<li><a href="/przegladaj_oceny/uczen">Oceny</a></li></ul>')
+
+
+def _strona_glowna(klient, html):
+    klient._client.get.return_value = SimpleNamespace(text=html, url="https://synergia.librus.pl/uczen/index")
+
+
+def _logowanie_bez_sieci(klient, html):
+    """async_authenticate bez prawdziwego logowania: nowa sesja z ta sama strona glowna."""
+    async def fake():
+        klient._client = MagicMock()
+        klient._token = "t2"
+        _strona_glowna(klient, html)
+        return True
+    klient.async_authenticate = fake
+
+
+def test_grades_brak_modulu_w_menu_zwraca_znacznik_bez_ponownego_logowania(klient):
+    _strona_glowna(klient, MENU_PRZEDSZKOLE)
+    sesja = klient._client
+    with patch("librus_apix.grades.get_grades", side_effect=TokenError("Brak dostępu")) as gg:
+        wynik = asyncio.run(klient.async_get_grades())
+    assert wynik == pkg.MODUL_NIEDOSTEPNY
+    assert gg.call_count == 1 and klient._client is sesja  # bez _reset_auth i drugiej proby
+
+
+def test_grades_parseerror_i_brak_modulu_w_menu_zwraca_znacznik(klient):
+    _strona_glowna(klient, MENU_PRZEDSZKOLE)
+    with patch("librus_apix.grades.get_grades", side_effect=ParseError("Error in parsing grades")):
+        assert asyncio.run(klient.async_get_grades()) == pkg.MODUL_NIEDOSTEPNY
+
+
+def test_grades_szkola_z_bledem_zachowuje_sie_jak_dotad(klient):
+    _strona_glowna(klient, MENU_SZKOLA)
+    _logowanie_bez_sieci(klient, MENU_SZKOLA)
+    with patch("librus_apix.grades.get_grades", side_effect=TokenError("wygasl")) as gg:
+        wynik = asyncio.run(klient.async_get_grades())
+    assert wynik is None and gg.call_count == 2
+
+
+def test_grades_menu_niepewne_lub_blad_detektora_zachowuje_sie_jak_dotad(klient):
+    klient._client.get.side_effect = RuntimeError("siec")
+    _logowanie_bez_sieci(klient, "<html>Przerwa techniczna</html>")
+    with patch("librus_apix.grades.get_grades", side_effect=ParseError("x")) as gg:
+        wynik = asyncio.run(klient.async_get_grades())
+    assert wynik is None and gg.call_count == 2
