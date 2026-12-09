@@ -24,7 +24,7 @@ function model(wgPrzedmiotu, ui = {}, cfg = {}) {
 }
 
 test("CARD_VERSION", () => {
-  assert.equal(M.CARD_VERSION, "2.3.0");
+  assert.equal(M.CARD_VERSION, "2.4.0");
   assert.equal(M.czyInnaWersja(M.CARD_VERSION), false);
   assert.equal(M.czyInnaWersja("2.1.1"), true);
   assert.equal(M.czyInnaWersja(null), false);
@@ -236,4 +236,28 @@ test("pusty widok: konto bez modułu ocen (przedszkole) ma własny komunikat", (
   assert.match(M.pustoOcen({ brakModulu: true }), /nie ma w Librusie modułu ocen/);
   assert.match(M.pustoOcen({ brakModulu: false }), /Brak ocen w tym semestrze/);
   assert.match(M.pustoOcen(undefined), /Brak ocen w tym semestrze/);
+});
+
+test("oś czasu: uwagi w osi i filtr „Uwagi”", () => {
+  const wg = { Mat: [g("5", "2026-11-27")], Pol: [g("4", "2026-11-20")] };
+  const uwagi = M.normalizujUwagi([
+    { data: "2026-11-27", typ: "uwaga", nauczyciel: "Nowak <b>", kategoria: "Zachowanie", tresc: "Rozmowa <script>" },
+    { data: "2026-11-10", typ: "pochwala", nauczyciel: "K", kategoria: "", tresc: "Brawo" },
+    { typ: "uwaga", tresc: "" },
+  ]);
+  assert.equal(uwagi.length, 2);
+  const m = (ui) => ({ ...model(wg, ui), uwagi });
+  const wszystkie = M.budujHtml(m({}));
+  assert.match(wszystkie, /Rozmowa/);
+  assert.match(wszystkie, /Uwagi <span class="licznik">2/);
+  assert.match(wszystkie, /2 wpisy/);
+  assert.doesNotMatch(wszystkie, /<script>/);
+  assert.match(wszystkie, /Nowak &lt;b&gt;/);
+  const tylko = M.budujHtml(m({ filtr: "__uwagi__" }));
+  assert.match(tylko, /Brawo/);
+  assert.doesNotMatch(tylko, /badge o5/);
+  const przedmiot = M.budujHtml(m({ filtr: "Mat" }));
+  assert.doesNotMatch(przedmiot, /Rozmowa/);
+  assert.match(M.budujHtml({ ...model(wg, {}), uwagi: [] }), /Filtr przedmiotu/);
+  assert.doesNotMatch(M.budujHtml({ ...model({ Mat: [g("5", "2026-11-27")] }), uwagi: [] }), /Filtr przedmiotu/);
 });

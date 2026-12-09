@@ -68,7 +68,7 @@ Dla kont szkolnych nic się nie zmienia: menu jest sprawdzane tylko wtedy, gdy p
 |--------|------|-------|
 | `sensor.informacje_o_uczniu` | imię i nazwisko | klasa, wychowawca, szkoła w atrybutach |
 | `sensor.szczesliwy_numerek` | numer | |
-| `sensor.oceny` | liczba ocen | wszystkie oceny bieżącego semestru (z wagą, „licz do średniej”, komentarzem i poprawami), źródło `librus-oceny-card`; `oceny_dostepne: false` na koncie bez modułu ocen (przedszkole) |
+| `sensor.oceny` | liczba ocen | wszystkie oceny bieżącego semestru (z wagą, „licz do średniej”, komentarzem i poprawami), atrybut `uwagi` (50 najnowszych uwag i pochwał, dla osi czasu karty), źródło `librus-oceny-card`; `oceny_dostepne: false` na koncie bez modułu ocen (przedszkole) |
 | `sensor.srednia_ocen` | średnia globalna | wykres historii; niedostępny na koncie bez modułu ocen |
 | `sensor.<przedmiot>` | lista ocen, np. „4, 3+, 5" | |
 | `sensor.srednia_<przedmiot>` | średnia z przedmiotu | wykres historii |
@@ -130,7 +130,7 @@ lovelace:
 
 ### `librus-card`: dashboard dziecka
 
-Sześć widoków (`widok:`): `dzis`, `jutro`, `tydzien`, `zadania` (kolory pilności), `plecak` (co spakować plus zadania i sprawdziany na jutro) i `ogloszenia` (archiwum ogłoszeń z pełną treścią, poprzednimi wersjami i oznaczeniem usuniętych z Librusa). Widok tygodnia ma strzałki ◀ Teraz ▶ (2 tygodnie wstecz, 4 w przód).
+Sześć widoków (`widok:`): `dzis`, `jutro`, `tydzien`, `zadania` (kolory pilności), `plecak` (co spakować plus zadania i sprawdziany na jutro) i `ogloszenia` (archiwum ogłoszeń z pełną treścią i poprzednimi wersjami). Widok tygodnia ma strzałki ◀ Teraz ▶ (2 tygodnie wstecz, 4 w przód).
 
 ```yaml
 type: custom:librus-card
@@ -138,7 +138,7 @@ widok: tydzien
 slug: ola              # imię z identyfikatorów sensor.librus_ola_*
 ```
 
-Widok `jutro` to „kartka na jutro": plan lekcji, sprawdziany, zadania i przedmioty do spakowania. W piątek, sobotę i niedzielę pokazuje poniedziałek (także gdy jest wolny, wtedy z powodem, np. świętem).
+Widok `jutro` ma przełącznik **🔴 Dziś / 🟠 Jutro**. Do godziny 12:00 domyślnie pokazuje dziś (plan z oznaczeniem trwającej lekcji), od 12:00 „kartkę na jutro": plan lekcji, sprawdziany, zadania i przedmioty do spakowania. W piątek, sobotę i niedzielę „jutro" to poniedziałek (także gdy jest wolny, wtedy z powodem, np. świętem). Ręczny wybór przełącznika wygrywa z godziną do odświeżenia strony.
 
 ```yaml
 type: custom:librus-card
@@ -146,7 +146,7 @@ widok: jutro
 slug: ola
 ```
 
-Archiwum ogłoszeń (rozwiń ogłoszenie, by zobaczyć treść i poprzednie wersje):
+Archiwum ogłoszeń (rozwiń ogłoszenie, by zobaczyć treść i poprzednie wersje). Ogłoszenia usunięte z Librusa są domyślnie ukryte; przycisk **🗑️ Pokaż usunięte** wyświetla je z czerwonym paskiem i datą usunięcia:
 
 ```yaml
 type: custom:librus-card
@@ -197,7 +197,7 @@ Atrybuty `sensor.terminarz` (oprócz `zdarzenia`, `liczba_zdarzen`, `typy`): w k
 
 Oceny w dwóch trybach przełączanych u góry karty:
 
-- **🕒 Oś czasu**: oceny od najnowszej, pogrupowane po dniach (Dziś / Wczoraj / Poniedziałek 23.11), z kategorią („za co”), wagą i oznaczeniem nowych. Pasek przedmiotów filtruje listę, a dotknięcie oceny pokazuje nauczyciela, datę, wagę i komentarz. Podsumowanie u góry: liczba ocen i średnia z ostatnich 7 dni oraz ostrzeżenie o ocenach 1–2.
+- **🕒 Oś czasu**: oceny od najnowszej, pogrupowane po dniach (Dziś / Wczoraj / Poniedziałek 23.11), z kategorią („za co”), wagą i oznaczeniem nowych. W osi są też **uwagi i pochwały nauczycieli** (⚠️ / 👍 / 💬, rozwijane po dotknięciu), a negatywna uwaga zaznacza dzień na czerwono. Pasek filtrów ma „Wszystkie", przedmioty (tylko oceny przedmiotu) i **💬 Uwagi** (tylko uwagi). Dotknięcie oceny pokazuje nauczyciela, datę, wagę i komentarz. Podsumowanie u góry: liczba ocen i średnia z ostatnich 7 dni oraz ostrzeżenie o ocenach 1–2.
 - **📚 Przedmioty**: każdy przedmiot ze średnią ważoną, strzałką trendu (ostatnie 30 dni wobec całego semestru) i ocenami w kolejności dodania. Przedmioty poniżej progu są na górze z odznaką „zagrożenie”. Po rozwinięciu: wykres średniej narastająco (dotknij kropki, by zobaczyć ocenę), podpowiedź „ile potrzeba ze sprawdzianu, żeby podnieść średnią” i lista ocen.
 
 Poprawione oceny są oznaczone jak w Librusie: w widoku przedmiotów stara i nowa ocena stoją razem w ramce (przekreślona 2 → 4), a na liście przy poprawie widać „Poprawa oceny 2”, a przy starej ocenie „poprawiona na 4”.

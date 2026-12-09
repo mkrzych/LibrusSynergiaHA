@@ -10,9 +10,10 @@
  * konfiguracja, odpowiedź usługi) trafia do HTML wyłącznie przez `esc()`.
  */
 
-export const CARD_VERSION = "2.3.0";
+export const CARD_VERSION = "2.4.0";
 
 const KLUCZ_UCZNIA = "librus-card:uczen";
+export const GODZINA_PRZELACZENIA = 12;
 export const WIDOKI = ["dzis", "jutro", "tydzien", "zadania", "plecak", "ogloszenia"];
 
 const DNI = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"];
@@ -863,7 +864,7 @@ export class LibrusCard extends BazaHTMLElement {
     // co minutę odświeżamy widok "dzis" (wyróżnienie aktualnej lekcji)
     if (!this._zegar && typeof setInterval === "function") {
       this._zegar = setInterval(() => {
-        if (this._config?.widok === "dzis") this._render();
+        if (this._config?.widok === "dzis" || this._config?.widok === "jutro") this._render();
       }, 60000);
     }
     this._render();
@@ -941,6 +942,12 @@ export class LibrusCard extends BazaHTMLElement {
       const n = Number(el.dataset.n);
       const ten = this._wybor?.typ === "komorka" && this._wybor.i === i && this._wybor.n === n;
       this._wybor = ten ? null : { typ: "komorka", i, n };
+      this._render();
+    } else if (akcja === "dzien-przelacz") {
+      this._wybranyDzien = el.dataset.t === "dzis" ? "dzis" : "jutro";
+      this._render();
+    } else if (akcja === "og-usuniete") {
+      this._pokazUsuniete = !this._pokazUsuniete;
       this._render();
     } else if (akcja === "zamknij-panel") {
       this._wybor = null;
@@ -1047,7 +1054,16 @@ export class LibrusCard extends BazaHTMLElement {
     const ids = entityIds(wybrany.slug);
     const czesci = [this._pasekWersji(ids), this._gora(uczniowie, wybrany)];
     const widok = this._config.widok;
-    if (widok === "dzis" || widok === "jutro") czesci.push(this._widokDnia(ids, widok));
+    if (widok === "dzis") czesci.push(this._widokDnia(ids, widok));
+    else if (widok === "jutro") {
+      const tryb = this._trybDnia();
+      const przycisk = (t, etykieta) =>
+        `<button class="chip-ucznia" data-akcja="dzien-przelacz" data-t="${t}" aria-pressed="${tryb === t}">${etykieta}</button>`;
+      czesci.push(
+        `<div class="gora">${przycisk("dzis", "🔴 Dziś")}${przycisk("jutro", "🟠 Jutro")}</div>`,
+        this._widokDnia(ids, tryb),
+      );
+    }
     else if (widok === "tydzien") czesci.push(this._widokTygodnia(ids));
     else if (widok === "zadania") czesci.push(this._widokZadan(ids));
     else if (widok === "plecak") czesci.push(this._widokPlecaka(ids));
@@ -1091,6 +1107,12 @@ export class LibrusCard extends BazaHTMLElement {
   }
 
   /* ---- widok: dziś / jutro ---- */
+
+  /** Karta „jutro”: do godziny 12 domyślnie dziś, od 12 następny dzień nauki; wybór użytkownika ma pierwszeństwo. */
+  _trybDnia() {
+    if (this._wybranyDzien === "dzis" || this._wybranyDzien === "jutro") return this._wybranyDzien;
+    return this._teraz().getHours() < GODZINA_PRZELACZENIA ? "dzis" : "jutro";
+  }
 
   _widokDnia(ids, tryb) {
     const id = tryb === "dzis" ? ids.plan_dzis : ids.plan_jutro;
@@ -1429,11 +1451,17 @@ export class LibrusCard extends BazaHTMLElement {
       // poza bieżącym renderem – _wczytajOgloszenia sam wywoła _render
       Promise.resolve().then(() => this._wczytajOgloszenia(a.entry_id, podpis));
     }
-    const lista = og.dane?.ogloszenia || [];
-    const usuniete = lista.filter((o) => o.usuniete_z_librusa).length;
+    const wszystkie = og.dane?.ogloszenia || [];
+    const usuniete = wszystkie.filter((o) => o.usuniete_z_librusa).length;
+    const lista = this._pokazUsuniete ? wszystkie : wszystkie.filter((o) => !o.usuniete_z_librusa);
     let html = `<div class="naglowek"><div class="tytul">📢 Ogłoszenia</div><div class="podtytul">${esc(
       lista.length || st.state,
     )} w archiwum${usuniete ? ` · usunięte z Librusa: ${esc(usuniete)}` : ""}</div></div>`;
+    if (usuniete) {
+      html += `<div class="gora"><button class="chip-ucznia" data-akcja="og-usuniete" aria-pressed="${Boolean(
+        this._pokazUsuniete,
+      )}">🗑️ Pokaż usunięte (${esc(usuniete)})</button></div>`;
+    }
     if (a.archiwum_wstrzymane) {
       html += komunikat("Nie udało się odczytać archiwum – nowe ogłoszenia nie są zapisywane (sprawdź log HA).", "⚠️");
     }

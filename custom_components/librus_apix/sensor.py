@@ -1039,6 +1039,10 @@ class LibrusOcenySensor(CoordinatorEntity, SensorEntity):
         )
         return {
             "oceny_wg_przedmiotu": oceny_wg_przedmiotu,
+            "uwagi": [
+                {k: u.get(k, "") for k in ("data", "typ", "nauczyciel", "kategoria", "tresc")}
+                for u in sorted(data.get("uwagi", []), key=lambda u: u["data"], reverse=True)[:50]
+            ],
             "liczba_ocen": len((self.coordinator.data or {}).get("oceny", [])),
             "liczba_przedmiotow": len(oceny_wg_przedmiotu),
             "sa_nowe_oceny": sa_nowe,

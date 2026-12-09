@@ -5,7 +5,7 @@
  * Każda wartość z danych trafia do HTML wyłącznie przez esc().
  */
 
-export const CARD_VERSION = "2.3.0";
+export const CARD_VERSION = "2.4.0";
 
 export const WIDOKI = ["os", "przedmioty"];
 const DNI_TYG = ["Niedziela", "Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota"];
@@ -263,6 +263,28 @@ export function polaczPoprawy(oceny) {
   return oceny;
 }
 
+/** Atrybut uwagi (lista wpisów z sensora Oceny) -> uwagi z datami; nieprawidłowe wpisy są pomijane. */
+export function normalizujUwagi(lista) {
+  if (!Array.isArray(lista)) return [];
+  const wynik = [];
+  lista.forEach((u, i) => {
+    if (!u || typeof u !== "object") return;
+    const tresc = String(u.tresc ?? "").trim();
+    if (!tresc) return;
+    wynik.push({
+      id: `uwaga|${i}`,
+      kolejnosc: i,
+      uwaga: true,
+      tresc,
+      typ: u.typ === "pochwala" || u.typ === "uwaga" ? u.typ : "informacja",
+      kategoria: String(u.kategoria ?? ""),
+      nauczyciel: String(u.nauczyciel ?? ""),
+      data: parsujDate(u.data),
+    });
+  });
+  return wynik;
+}
+
 /** Od najnowszej; przy tej samej dacie późniejsza w Librusie wyżej, oceny bez daty na końcu. */
 export function sortujOdNajnowszej(oceny) {
   return [...oceny].sort((a, b) => (b.data ?? 0) - (a.data ?? 0) || b.kolejnosc - a.kolejnosc);
@@ -380,17 +402,47 @@ function wierszOceny(g, m, { wPrzedmiocie = false } = {}) {
     </button>${szczeg}</li>`;
 }
 
+const FILTR_UWAGI = "__uwagi__";
+const UWAGI_SLOWA = ["uwaga", "uwagi", "uwag"];
+const WPISY_SLOWA = ["wpis", "wpisy", "wpisów"];
+const TYPY_UWAG = {
+  pochwala: { emoji: "👍", nazwa: "Pochwała", akcent: "var(--success-color, #43a047)" },
+  uwaga: { emoji: "⚠️", nazwa: "Uwaga", akcent: "var(--error-color, #db4437)" },
+  informacja: { emoji: "💬", nazwa: "Informacja", akcent: "var(--info-color, #039be5)" },
+};
+
+function wierszUwagi(u, m) {
+  const t = TYPY_UWAG[u.typ] || TYPY_UWAG.informacja;
+  const otw = m.ui.rozwiniete.has(u.id);
+  const pod = [u.nauczyciel, u.kategoria].filter(Boolean).join(" · ");
+  return `<li class="oc uw${otw ? " otwarta" : ""}" style="--akcent:${t.akcent};--tlo:color-mix(in srgb, ${t.akcent} 14%, transparent)">
+    <button class="oc-btn" data-akcja="rozwin" data-id="${esc(u.id)}" aria-expanded="${otw}">
+      <span class="oceny-slot"><span class="badge uwaga-ikona" title="${esc(t.nazwa)}">${t.emoji}</span></span>
+      <span class="tresc">
+        <span class="linia"><span class="glowna">${esc(t.nazwa)}</span></span>
+        ${pod ? `<span class="kat">${esc(pod)}</span>` : ""}
+        <span class="uw-tresc${otw ? " pelna" : ""}">${esc(u.tresc)}</span>
+      </span>
+    </button></li>`;
+}
+
 function widokOsi(m) {
   const { oceny, ui, cfg } = m;
+  const uwagi = m.uwagi || [];
   const przedm = [...new Set(oceny.map((g) => g.przedmiot))].sort((a, b) => a.localeCompare(b, "pl"));
-  const filtr = przedm.includes(ui.filtr) ? ui.filtr : "";
-  const chipsy = przedm.length > 1
+  const filtr = ui.filtr === FILTR_UWAGI && uwagi.length ? FILTR_UWAGI : przedm.includes(ui.filtr) ? ui.filtr : "";
+  const chipsy = przedm.length > 1 || uwagi.length
     ? `<div class="chipsy" role="toolbar" aria-label="Filtr przedmiotu">
     <button class="chip${filtr ? "" : " aktywny"}" data-akcja="filtr" data-p="" aria-pressed="${!filtr}">Wszystkie</button>
-    ${przedm.map((p) => `<button class="chip${filtr === p ? " aktywny" : ""}" data-akcja="filtr" data-p="${esc(p)}" aria-pressed="${filtr === p}">${esc(stylPrzedmiotu(p, cfg.przedmioty).emoji)} ${esc(p)} <span class="licznik">${oceny.filter((g) => g.przedmiot === p).length}</span></button>`).join("")}
+    ${przedm.length > 1 ? przedm.map((p) => `<button class="chip${filtr === p ? " aktywny" : ""}" data-akcja="filtr" data-p="${esc(p)}" aria-pressed="${filtr === p}">${esc(stylPrzedmiotu(p, cfg.przedmioty).emoji)} ${esc(p)} <span class="licznik">${oceny.filter((g) => g.przedmiot === p).length}</span></button>`).join("") : ""}
+    ${uwagi.length ? `<button class="chip${filtr === FILTR_UWAGI ? " aktywny" : ""}" data-akcja="filtr" data-p="${FILTR_UWAGI}" aria-pressed="${filtr === FILTR_UWAGI}">💬 Uwagi <span class="licznik">${uwagi.length}</span></button>` : ""}
   </div>`
     : "";
-  const lista = sortujOdNajnowszej(oceny.filter((g) => !filtr || g.przedmiot === filtr));
+  const pozycje = [
+    ...(filtr === FILTR_UWAGI ? [] : oceny.filter((g) => !filtr || g.przedmiot === filtr)),
+    ...(!filtr || filtr === FILTR_UWAGI ? uwagi : []),
+  ];
+  const lista = sortujOdNajnowszej(pozycje);
   const limit = cfg.limit && !ui.pokazWszystko ? cfg.limit : lista.length;
   const grupy = [];
   for (const g of lista.slice(0, limit)) {
@@ -398,17 +450,25 @@ function widokOsi(m) {
     if (!grupy.length || grupy[grupy.length - 1].k !== k) grupy.push({ k, data: g.data, oceny: [] });
     grupy[grupy.length - 1].oceny.push(g);
   }
+  const jestUwaga = (g) => g.uwaga === true;
   const tresc = grupy
     .map((gr) => {
-      const slaba = gr.oceny.some((g) => /^[12]/.test(g.ocena));
+      const slaba = gr.oceny.some((g) => (jestUwaga(g) ? g.typ === "uwaga" : /^[12]/.test(g.ocena)));
+      const nUw = gr.oceny.filter(jestUwaga).length;
+      const licznik = nUw === 0
+        ? `${gr.oceny.length} ${odmiana(gr.oceny.length, OCENY_SLOWA)}`
+        : nUw === gr.oceny.length
+          ? `${nUw} ${odmiana(nUw, UWAGI_SLOWA)}`
+          : `${gr.oceny.length} ${odmiana(gr.oceny.length, WPISY_SLOWA)}`;
       const etykieta = gr.data ? `${etykietaDnia(gr.data, m.dzisIso)} <span class="data">${ddmm(gr.data)}</span>` : "Bez daty";
       return `<section class="dzien${slaba ? " slaba" : ""}">
-      <h3 class="dzien-naglowek">${etykieta}<span class="odl">${gr.oceny.length} ${odmiana(gr.oceny.length, OCENY_SLOWA)}</span></h3>
-      <ul class="lista">${gr.oceny.map((g) => wierszOceny(g, m)).join("")}</ul></section>`;
+      <h3 class="dzien-naglowek">${etykieta}<span class="odl">${licznik}</span></h3>
+      <ul class="lista">${gr.oceny.map((g) => (jestUwaga(g) ? wierszUwagi(g, m) : wierszOceny(g, m))).join("")}</ul></section>`;
     })
     .join("");
   const wiecej = lista.length > limit ? `<button class="wiecej" data-akcja="wiecej">Pokaż starsze (${lista.length - limit})</button>` : "";
-  return chipsy + (tresc || pustoOcen(m)) + wiecej;
+  const pusto = filtr === FILTR_UWAGI ? `<div class="pusto">Brak uwag.</div>` : pustoOcen(m);
+  return chipsy + (tresc || pusto) + wiecej;
 }
 
 export function wykresSvg(lista, m, nazwa) {
@@ -599,6 +659,9 @@ button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline
   background: var(--ha-card-background, var(--card-background-color, #fff)); }
 .dzien-naglowek .data { color: var(--secondary-text-color); font-size: .85rem; font-weight: 400; }
 .dzien-naglowek .odl { margin-left: auto; color: var(--secondary-text-color); font-size: .8rem; font-weight: 400; }
+.uw-tresc { font-size: .85rem; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.uw-tresc.pelna { display: block; overflow: visible; }
+.badge.uwaga-ikona { background: transparent; border-color: transparent; font-size: 1.3rem; }
 .dzien.slaba .dzien-naglowek { border-left: 4px solid var(--error-color, #db4437); }
 .lista { list-style: none; margin: 0; padding: 0; }
 .oc { margin: 4px 0; border-left: 4px solid var(--akcent); border-radius: 0 8px 8px 0; }
@@ -836,6 +899,7 @@ export class LibrusOcenyCard extends Baza {
     const st = id ? this._hass?.states?.[id] : null;
     let blad = null;
     let oceny = [];
+    let uwagi = [];
     let semestr = null;
     let wersjaIntegracji = null;
     let brakModulu = false;
@@ -844,11 +908,12 @@ export class LibrusOcenyCard extends Baza {
     else if (!st || st.state === "unavailable" || st.state === "unknown") blad = `Encja ${id} jest niedostępna`;
     else {
       oceny = normalizujOceny(st.attributes?.oceny_wg_przedmiotu, dzisIso, cfg);
+      uwagi = normalizujUwagi(st.attributes?.uwagi);
       semestr = st.attributes?.semestr ?? null;
       wersjaIntegracji = st.attributes?.wersja_integracji ?? null;
       brakModulu = st.attributes?.oceny_dostepne === false;
     }
-    return { cfg, ui: this._ui, oceny, dzisIso, semestr, wersjaIntegracji, brakModulu, blad };
+    return { cfg, ui: this._ui, oceny, uwagi, dzisIso, semestr, wersjaIntegracji, brakModulu, blad };
   }
 
   _render() {

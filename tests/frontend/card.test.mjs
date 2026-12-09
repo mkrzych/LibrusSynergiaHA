@@ -401,7 +401,7 @@ describe("tygodnie", () => {
 
 describe("wersja", () => {
   test("CARD_VERSION i porównanie", () => {
-    assert.equal(CARD_VERSION, "2.3.0");
+    assert.equal(CARD_VERSION, "2.4.0");
     assert.equal(czyInnaWersja("1.4.0", "1.4.0"), false);
     assert.equal(czyInnaWersja("1.4.0", "1.4.1"), true);
     assert.equal(czyInnaWersja("1.4.0", undefined), false);
@@ -463,6 +463,29 @@ describe("render (bez DOM) – dane są escapowane we wszystkich widokach", () =
       assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
     });
   }
+  test("jutro: przełącznik dziś/jutro, domyślnie wg godziny 12:00", () => {
+    const plan = (data, dzien, przedmiot) => ({
+      state: "8:00-9:00",
+      attributes: { data, dzien, lekcje: [{ numer: 1, od: "08:00", do: "08:45", przedmiot }], czy_jutro: data === "2025-10-14" },
+    });
+    const hass = { states: { "sensor.librus_ola_plan_dzis": plan("2025-10-13", "Poniedziałek", "MatDzis"), "sensor.librus_ola_plan_jutro": plan("2025-10-14", "Wtorek", "PolJutro") } };
+    const mk = (godz) => {
+      const k = new LibrusCard();
+      k._config = { widok: "jutro", slug: "ola" };
+      k._hass = hass;
+      k._teraz = () => new Date(2025, 9, 13, godz, 0);
+      return k;
+    };
+    const rano = mk(11)._html();
+    assert.match(rano, /MatDzis/);
+    assert.doesNotMatch(rano, /PolJutro/);
+    const po = mk(12)._html();
+    assert.match(po, /PolJutro/);
+    assert.doesNotMatch(po, /MatDzis/);
+    const k = mk(15);
+    k._wybranyDzien = "dzis";
+    assert.match(k._html(), /MatDzis/);
+  });
   test("brakująca encja -> komunikat, nie wyjątek", () => {
     const karta = new LibrusCard();
     karta._config = { widok: "tydzien", slug: "nikt" };
@@ -550,7 +573,11 @@ describe("ogłoszenia", () => {
         { tresc: "Nowa", pobrano_pierwszy: "2026-10-17T08:00:00+02:00", pobrano_ostatni: "2026-10-19T08:00:00+02:00" },
       ],
     });
-    const html = karta(stany(), { ogloszenia: [o] })._html();
+    const k = karta(stany(), { ogloszenia: [o] });
+    assert.doesNotMatch(k._html(), /Stara treść|usunięte z Librusa 21/);
+    assert.match(k._html(), /Pokaż usunięte \(1\)/);
+    k._pokazUsuniete = true;
+    const html = k._html();
     assert.match(html, /usunięte z Librusa 21\.10\.2026 12:00/);
     assert.match(html, /edytowane \(2 wersje\)/);
     assert.match(html, /Poprzednie wersje \(1\)/);
