@@ -397,6 +397,29 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
             ],
         }
 
+    async def async_pobierz_wiadomosc(self, ident: str) -> Dict[str, Any]:
+        """Tresc wiadomosci z listy, na zadanie. Tresci nigdzie nie zapisujemy."""
+        lista = (self.data or {}).get("wiadomosci", [])
+        msg = next((m for m in lista if ident and m.get("href") == ident), None)
+        if msg is None:
+            raise ServiceValidationError("Tej wiadomosci nie ma na liscie ostatnich")
+        try:
+            tresc = await self.client.async_get_message(ident)
+        except Exception as ex:
+            raise HomeAssistantError(f"Nie udalo sie pobrac wiadomosci ({type(ex).__name__})") from ex
+        if tresc is None:
+            raise HomeAssistantError("Nie udalo sie pobrac tresci wiadomosci z Librusa")
+        if msg.get("unread"):
+            msg["unread"] = False  # otwarcie oznaczylo ja w Librusie jako przeczytana
+            self.async_update_listeners()
+        return {
+            "id": ident,
+            "nadawca": msg["author"],
+            "temat": msg["title"],
+            "data": msg["date"],
+            "tresc": tresc,
+        }
+
     def pobierz_ogloszenia(self) -> Dict[str, Any]:
         """Pelne archiwum ogloszen (usluga pobierz_ogloszenia), od najnowszych."""
         return {
@@ -1347,7 +1370,7 @@ class LibrusZadaniaSensor(CoordinatorEntity, SensorEntity):
 
 
 class LibrusWiadomosciSensor(CoordinatorEntity, SensorEntity):
-    """Czujnik z wiadomosciami (temat i nadawca, bez pobierania tresci)."""
+    """Czujnik z wiadomosciami (temat i nadawca; tresc tylko przez usluge pobierz_wiadomosc)."""
 
     def __init__(self, coordinator: LibrusDataUpdateCoordinator, config_entry: ConfigEntry) -> None:
         """Inicjalizacja."""
@@ -1370,10 +1393,12 @@ class LibrusWiadomosciSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> Dict[str, Any]:
-        msgs = (self.coordinator.data or {}).get("wiadomosci", [])[:5]
+        msgs = (self.coordinator.data or {}).get("wiadomosci", [])[:10]
         return {
+            "entry_id": self._config_entry.entry_id,
             "wiadomosci": [
                 {
+                    "id": m.get("href", ""),
                     "nadawca": m["author"],
                     "temat": m["title"],
                     "data": m["date"],

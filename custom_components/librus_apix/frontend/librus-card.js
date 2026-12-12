@@ -10,11 +10,11 @@
  * konfiguracja, odpowiedź usługi) trafia do HTML wyłącznie przez `esc()`.
  */
 
-export const CARD_VERSION = "2.5.1";
+export const CARD_VERSION = "2.6.0";
 
 const KLUCZ_UCZNIA = "librus-card:uczen";
 export const GODZINA_PRZELACZENIA = 12;
-export const WIDOKI = ["dzis", "jutro", "tydzien", "zadania", "plecak", "ogloszenia"];
+export const WIDOKI = ["dzis", "jutro", "tydzien", "zadania", "plecak", "ogloszenia", "wiadomosci"];
 
 const DNI = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"];
 const SKROTY_DNI = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
@@ -388,6 +388,20 @@ export function entityIds(slug) {
     zadania_otwarte: `${p}zadania_otwarte`,
     ogloszenia: `${p}ogloszenia`,
   };
+}
+
+/** Sensor wiadomości danego wpisu (nie ma slugu w nazwie, więc szukamy po entry_id). */
+export function sensorWiadomosci(states, slug) {
+  const ids = entityIds(slug);
+  const entryId = [ids.plan_tygodnia, ids.ogloszenia]
+    .map((id) => states?.[id]?.attributes?.entry_id)
+    .find(Boolean);
+  if (!entryId) return null;
+  return (
+    Object.values(states).find(
+      (s) => s?.attributes?.entry_id === entryId && Array.isArray(s.attributes.wiadomosci),
+    ) || null
+  );
 }
 
 /** Normalizuje listę uczniów z konfiguracji i wybiera aktywnego (zapisany slug lub pierwszy). */
@@ -764,6 +778,7 @@ details.po-terminie > summary { cursor: pointer; font-weight: 600; color: var(--
 .og-wersja { margin-top: 8px; padding: 6px 8px; border-left: 3px solid var(--divider-color, #e0e0e0); white-space: pre-wrap; overflow-wrap: anywhere; }
 .pl-usuniete { border-color: var(--error-color, #db4437); color: var(--error-color, #db4437); }
 .pl-edytowane { border-color: var(--warning-color, #ffa600); }
+.wiad-nowa .og-tytul::before { content: "● "; color: var(--primary-color, #03a9f4); }
 .og-stopka { margin-top: 10px; font-size: 12px; color: var(--secondary-text-color, #727272); }
 `;
 
@@ -797,6 +812,7 @@ export class LibrusCard extends BazaHTMLElement {
     this._podpis = [];
     this._otwarte = new Set();
     this._resetOgloszen();
+    this._resetWiadomosci();
     this._resetTygodnia();
     if (this.attachShadow) {
       this.attachShadow({ mode: "open" });
@@ -807,8 +823,16 @@ export class LibrusCard extends BazaHTMLElement {
         (e) => {
           const k = e.target?.dataset?.klucz;
           if (!k) return;
-          if (e.target.open) this._otwarte.add(k);
-          else this._otwarte.delete(k);
+          if (e.target.open) {
+            this._otwarte.add(k);
+            const id = e.target.dataset.wiadomosc;
+            if (id) this._wczytajWiadomosc(id);
+          } else {
+            this._otwarte.delete(k);
+            // po błędzie ponowne rozwinięcie próbuje jeszcze raz (sam re-render nie)
+            const id = e.target.dataset.wiadomosc;
+            if (id && this._wiadomosci.get(id)?.blad) this._wiadomosci.delete(id);
+          }
         },
         true,
       );
@@ -831,6 +855,7 @@ export class LibrusCard extends BazaHTMLElement {
     this._config = { ...config, widok };
     this._resetTygodnia();
     this._resetOgloszen();
+    this._resetWiadomosci();
     this._podpis = [];
     this._render();
   }
@@ -888,6 +913,12 @@ export class LibrusCard extends BazaHTMLElement {
     this._ogloszenia = { dane: null, ladowanie: false, blad: null, podpis: null };
   }
 
+  /** Treści trzymamy tylko w pamięci karty. */
+  _resetWiadomosci() {
+    this._wiadNr = (this._wiadNr || 0) + 1;
+    this._wiadomosci = new Map();
+  }
+
   _teraz() {
     return new Date();
   }
@@ -903,7 +934,9 @@ export class LibrusCard extends BazaHTMLElement {
     const st = this._hass.states || {};
     const ids = Object.values(entityIds(wybrany.slug));
     if (wybrany.numerek) ids.push(wybrany.numerek);
-    return ids.map((id) => st[id]);
+    const stany = ids.map((id) => st[id]);
+    if (this._config.widok === "wiadomosci") stany.push(sensorWiadomosci(st, wybrany.slug));
+    return stany;
   }
 
   _stan(id) {
@@ -923,6 +956,7 @@ export class LibrusCard extends BazaHTMLElement {
         zapiszUcznia(slug);
         this._resetTygodnia();
         this._resetOgloszen();
+        this._resetWiadomosci();
         this._otwarte.clear();
         this._podpis = this._podpisStanow();
         this._render();
@@ -1031,6 +1065,34 @@ export class LibrusCard extends BazaHTMLElement {
     this._render();
   }
 
+  /** Pobiera treść po rozwinięciu wiadomości – w Librusie staje się ona przeczytana. */
+  async _wczytajWiadomosc(id) {
+    const st = sensorWiadomosci(this._hass?.states, this._uczniowie().wybrany?.slug);
+    const stan = this._wiadomosci.get(id);
+    if (!st || !this._hass?.callWS || stan) return;
+    const nr = this._wiadNr;
+    this._wiadomosci.set(id, { ladowanie: true });
+    this._render();
+    let wynik;
+    try {
+      const odp = await this._hass.callWS({
+        type: "call_service",
+        domain: "librus_apix",
+        service: "pobierz_wiadomosc",
+        service_data: { entry_id: st.attributes.entry_id, id },
+        return_response: true,
+      });
+      const tresc = odp?.response?.tresc;
+      if (typeof tresc !== "string") throw new Error("nieprawidłowa odpowiedź usługi");
+      wynik = { tresc };
+    } catch (err) {
+      wynik = { blad: err?.message || String(err) };
+    }
+    if (nr !== this._wiadNr) return;
+    this._wiadomosci.set(id, wynik);
+    this._render();
+  }
+
   /* ---- render ---- */
 
   _render() {
@@ -1068,6 +1130,7 @@ export class LibrusCard extends BazaHTMLElement {
     else if (widok === "zadania") czesci.push(this._widokZadan(ids));
     else if (widok === "plecak") czesci.push(this._widokPlecaka(ids));
     else if (widok === "ogloszenia") czesci.push(this._widokOgloszen(ids));
+    else if (widok === "wiadomosci") czesci.push(this._widokWiadomosci(wybrany.slug));
     return czesci.join("");
   }
 
@@ -1503,6 +1566,32 @@ export class LibrusCard extends BazaHTMLElement {
     </details>`;
   }
 
+  /* ---- widok: wiadomości ---- */
+
+  _widokWiadomosci(slug) {
+    const st = sensorWiadomosci(this._hass?.states, slug);
+    if (!st) return komunikat(`Brak sensora wiadomości dla ucznia ${esc(slug)}`, "⚠️");
+    const lista = st.attributes.wiadomosci;
+    let html = `<div class="naglowek"><div class="tytul">📬 Wiadomości</div><div class="podtytul">${esc(
+      st.state,
+    )} nieprzeczytanych · otwarcie oznacza jako przeczytaną w Librusie</div></div>`;
+    if (!lista.length) return html + komunikat("Brak wiadomości", "📭", "duzy");
+    return `${html}<div class="ogloszenia">${lista.map((w) => this._pozycjaWiadomosci(w)).join("")}</div>`;
+  }
+
+  _pozycjaWiadomosci(w) {
+    const stan = this._wiadomosci.get(w.id);
+    let tresc = komunikat("Wczytywanie…", "⏳");
+    if (stan?.blad) tresc = komunikat(`${esc(stan.blad)} – zwiń i rozwiń, by ponowić`, "⚠️");
+    else if (stan?.tresc !== undefined) tresc = `<div class="og-tresc">${esc(stan.tresc || "(pusta treść)")}</div>`;
+    const atrybuty = w.id ? ` data-klucz="w-${esc(w.id)}" data-wiadomosc="${esc(w.id)}"` : "";
+    return `<details class="ogloszenie${w.nieprzeczytana ? " wiad-nowa" : ""}"${atrybuty}>
+      <summary><span class="og-tytul">${esc(w.temat || "(bez tematu)")}</span>
+      <span class="og-meta"><span>${esc(w.data)}</span><span>· ${esc(w.nadawca)}</span>${w.ma_zalacznik ? "<span>📎</span>" : ""}</span></summary>
+      ${tresc}
+    </details>`;
+  }
+
   /* ---- widok: plecak ---- */
 
   _widokPlecaka(ids) {
@@ -1556,7 +1645,7 @@ if (typeof customElements !== "undefined" && !customElements.get("librus-card"))
     globalThis.customCards.push({
       type: "librus-card",
       name: "Librus – plan i zadania",
-      description: "Plan lekcji (dziś, jutro, tydzień), zadania domowe, plecak na jutro i archiwum ogłoszeń z integracji Librus Synergia.",
+      description: "Plan lekcji (dziś, jutro, tydzień), zadania domowe, plecak na jutro, archiwum ogłoszeń i wiadomości z integracji Librus Synergia.",
       preview: false,
     });
   }

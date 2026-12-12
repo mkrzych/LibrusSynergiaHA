@@ -338,6 +338,28 @@ class LibrusApiClient:
                 if attempt == 1:
                     return None
 
+    async def async_get_message(self, href: str) -> Optional[str]:
+        """Tresc jednej wiadomosci. UWAGA: Librus oznacza ja wtedy jako przeczytana."""
+        for attempt in range(2):
+            try:
+                if not self._client or not self._token:
+                    if not await self.async_authenticate():
+                        return None
+
+                from librus_apix.messages import message_content
+
+                loop = asyncio.get_running_loop()
+                dane = await loop.run_in_executor(None, message_content, self._client, href)
+                return dane.content.strip()
+
+            except TokenError:
+                self._reset_auth()
+            except Exception as ex:
+                # bez tracebacku z trescia strony - moze zawierac wiadomosc
+                _LOGGER.error("Failed to get message content: %s", type(ex).__name__)
+                return None
+        return None
+
     async def async_get_homework(self, od: Optional[date] = None, do: Optional[date] = None):
         """Get homework assignments from Librus (default: 7 days back to 30 days ahead)."""
         today = dt_util.now().date()
@@ -757,8 +779,14 @@ SERVICE_POBIERZ_OGLOSZENIA = "pobierz_ogloszenia"
 POBIERZ_OGLOSZENIA_SCHEMA = vol.Schema({vol.Required("entry_id"): cv.string})
 
 
+SERVICE_POBIERZ_WIADOMOSC = "pobierz_wiadomosc"
+POBIERZ_WIADOMOSC_SCHEMA = vol.Schema(
+    {vol.Required("entry_id"): cv.string, vol.Required("id"): cv.string}
+)
+
+
 async def _async_register_services(hass: HomeAssistant) -> None:
-    """Zarejestruj uslugi pobierz_tydzien i pobierz_ogloszenia (raz dla calego HA)."""
+    """Zarejestruj uslugi zwracajace dane (raz dla calego HA)."""
 
     def _koordynator(call: ServiceCall):
         dane = hass.data.get(DOMAIN, {}).get(call.data["entry_id"])
@@ -775,6 +803,17 @@ async def _async_register_services(hass: HomeAssistant) -> None:
     async def _handle_pobierz_ogloszenia(call: ServiceCall) -> ServiceResponse:
         return _koordynator(call).pobierz_ogloszenia()
 
+    async def _handle_pobierz_wiadomosc(call: ServiceCall) -> ServiceResponse:
+        return await _koordynator(call).async_pobierz_wiadomosc(call.data["id"])
+
+    if not hass.services.has_service(DOMAIN, SERVICE_POBIERZ_WIADOMOSC):
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_POBIERZ_WIADOMOSC,
+            _handle_pobierz_wiadomosc,
+            schema=POBIERZ_WIADOMOSC_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
     if not hass.services.has_service(DOMAIN, SERVICE_POBIERZ_TYDZIEN):
         hass.services.async_register(
             DOMAIN,

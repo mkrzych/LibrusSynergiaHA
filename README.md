@@ -33,7 +33,7 @@ Integracja Home Assistant z dziennikiem **Librus Synergia**: oceny, średnie, fr
 | 🏠 **Zadania domowe** | lista z pilnością oraz sensor „do zrobienia na jutro" i „co spakować do plecaka" |
 | 💬 **Uwagi nauczycieli** | pochwały i uwagi z dziennika (data, nauczyciel, treść, kategoria), liczniki i lista ostatnich wpisów |
 | 📢 **Archiwum ogłoszeń** | ogłoszenia szkolne z pełną treścią zapisywane w Home Assistant na stałe: wszystkie wersje po edycji i znacznik, gdy szkoła usunie ogłoszenie z Librusa |
-| 📬 **Wiadomości** | nadawca, temat, data i załączniki (treść nie jest pobierana, więc wiadomość nie zostaje oznaczona jako przeczytana) |
+| 📬 **Wiadomości** | nadawca, temat, data i załączniki; treść dopiero po kliknięciu w karcie (Librus oznacza wtedy wiadomość jako przeczytaną) |
 | 🔔 **Zdarzenia** | nowa ocena, wiadomość, nieobecność, uwaga lub pochwała, zadanie, wpis w terminarzu oraz nowe, zmienione i usunięte ogłoszenie, gotowe do automatyzacji |
 | 📲 **Blueprinty** | gotowe powiadomienia na telefon importowane jednym kliknięciem: nowości w dzienniku, wieczorny plecak, przypomnienie przed sprawdzianem, zmiany w planie |
 | 🧒 **Trzy karty** | `librus-card` (dashboard dziecka), `librus-terminarz-card` i `librus-oceny-card` (oś czasu ocen i średnie ważone) instalują się razem z integracją |
@@ -272,6 +272,16 @@ slug: ola
 <td valign="top" width="400"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/karta-ogloszenia.png" width="360" alt="Widok ogloszenia"></td>
 </tr>
 </table>
+
+#### 📬 `wiadomosci`: czytanie po kliknięciu
+
+```yaml
+type: custom:librus-card
+widok: wiadomosci
+slug: ola
+```
+
+Lista ostatnich 10 wiadomości. Treść jest pobierana dopiero po rozwinięciu wiadomości i zostaje tylko w pamięci przeglądarki. **Librus oznacza wtedy wiadomość jako przeczytaną** i nie da się tego cofnąć z Home Assistanta. Na koncie przedszkolnym czytanie treści jest eksperymentalne.
 
 ### `librus-terminarz-card`
 
@@ -638,7 +648,7 @@ W CI działają trzy workflowy: testy (`tests.yml`), `hassfest` oraz walidacja H
 - Dla konta przedszkolnego w nowym panelu w konfiguracji wpisu zapisywane są też ciasteczka sesji i identyfikator dziecka.
 - Biblioteka `librus-apix` korzysta z portalu Librus Synergia. Nie jest to oficjalne API, więc zmiany po stronie Librusa mogą chwilowo psuć integrację.
 - `visible: - user: <id dziecka>` w widoku dashboardu ukrywa tylko zakładkę i **nie jest kontrolą dostępu**. Konto dziecka z dostępem do HA może odczytać wszystkie encje (także wiadomości) przez narzędzia deweloperskie lub API. Nie umieszczaj wiadomości na dashboardzie dziecka, a jeśli to ważne, ogranicz uprawnienia jego konta.
-- Treść wiadomości nie jest pobierana, żeby nie oznaczać ich jako przeczytanych w Librusie.
+- Treść wiadomości jest pobierana tylko po jej otwarciu (karta `wiadomosci` albo usługa `librus_apix.pobierz_wiadomosc`) i nie jest zapisywana w Home Assistant. Otwarcie oznacza wiadomość jako przeczytaną w Librusie, a usługę może wywołać każdy użytkownik HA.
 
 ## 📄 Licencja i pochodzenie
 

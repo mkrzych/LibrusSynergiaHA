@@ -8,6 +8,7 @@ Adresy i formaty odpowiedzi wzorowane na bibliotece librus-synergia
 licencja MIT; obsluge przedszkola dodal tam @Lucaspog.
 """
 
+import base64
 import html
 import logging
 import re
@@ -194,6 +195,23 @@ def parsuj_ogloszenia(dane: Dict[str, Any], autorzy: Dict[str, str]) -> List[Dic
 def odkoduj_temat(wartosc: Any) -> str:
     """Temat wiadomosci przychodzi jawnie; tresc w base64 nie jest nam potrzebna."""
     return html.unescape(re.sub(r"<[^>]+>", "", str(wartosc or ""))).strip()
+
+
+def odkoduj_tresc(dane: Dict[str, Any]) -> Optional[str]:
+    """Tresc wiadomosci: pole `Message` w base64, czasem XML z CDATA; None, gdy brak."""
+    wiadomosc = dane.get("data")
+    surowa = wiadomosc.get("Message") if isinstance(wiadomosc, dict) else None
+    if not surowa:
+        return None
+    try:
+        tekst = base64.b64decode(str(surowa), validate=True).decode("utf-8")
+    except ValueError:  # binascii.Error i UnicodeDecodeError to ValueError
+        return None
+    cdata = re.search(r"<Content><!\[CDATA\[(.*?)\]\]></Content>", tekst, re.S)
+    if cdata:
+        tekst = cdata.group(1)
+    tekst = re.sub(r"<br\s*/?>\n?|</p>\n?", "\n", tekst, flags=re.I)
+    return html.unescape(re.sub(r"<[^>]+>", "", tekst)).strip()
 
 
 def parsuj_wiadomosci(dane: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -528,6 +546,25 @@ class PrzedszkoleClient:
             return None
         self._wiadomosci_byly, self._odmowy_wiadomosci = True, 0
         return parsuj_wiadomosci(dane)[:count]
+
+    async def async_get_message(self, href: str) -> Optional[str]:
+        """Tresc jednej wiadomosci. UWAGA: Librus oznacza ja wtedy jako przeczytana."""
+        url = f"{WIADOMOSCI}/inbox/messages/{href.rsplit('/', 1)[-1]}"
+        try:
+            await self.async_zaloguj()
+            if self._wiadomosci_start != self.bramka.numer_logowania:
+                if not await self._async_start_wiadomosci():
+                    return None
+            try:
+                dane = await self.bramka.pobierz(url, proba=True)
+            except (SesjaWygasla, Odmowa):
+                if not await self._async_start_wiadomosci():
+                    return None
+                dane = await self.bramka.pobierz(url, proba=True)
+        except BladBramki as ex:
+            _LOGGER.warning("Nie udalo sie pobrac tresci wiadomosci: %s", ex)
+            return None
+        return odkoduj_tresc(dane)
 
     def _brak_modulu_wiadomosci(self) -> Optional[list]:
         """[] = nie ma wiadomosci; None = chwilowa odmowa, zostaw poprzednie."""

@@ -20,6 +20,27 @@ pobierz_tydzien:
       selector:
         date:
 
+pobierz_wiadomosc:
+  name: Pobierz wiadomość
+  description: >-
+    Zwraca treść jednej wiadomości z listy ostatnich. Librus oznacza ją wtedy
+    jako przeczytaną. Treść nie jest zapisywana w Home Assistant.
+  fields:
+    entry_id:
+      name: Wpis
+      description: Identyfikator wpisu konfiguracji (atrybut entry_id sensora wiadomości).
+      required: true
+      example: "01JABCDEF123"
+      selector:
+        text:
+    id:
+      name: Wiadomość
+      description: Pole id wiadomości z atrybutu wiadomosci sensora.
+      required: true
+      example: "12345678"
+      selector:
+        text:
+
 pobierz_ogloszenia:
   name: Pobierz ogłoszenia
   description: >-

@@ -1,5 +1,6 @@
 """Konto przedszkolne: logowanie do nowego panelu, parsery, klient i koordynator (bez sieci)."""
 
+import base64
 import asyncio
 import json
 from datetime import date, datetime, timezone
@@ -211,6 +212,14 @@ def test_parsuj_ogloszenia_i_wiadomosci():
     )
     assert wiad == [{"author": "Anna Nowak", "title": "Wycieczka", "date": "2026-10-01 12:00:00",
                      "href": "przedszkole/7", "unread": True, "has_attachment": True}]
+
+
+def test_odkoduj_tresc_wiadomosci():
+    xml = "<Message><Content><![CDATA[Dzień dobry,<br />zebranie &amp; bal]]></Content></Message>"
+    dane = {"data": {"Message": base64.b64encode(xml.encode()).decode()}}
+    assert przedszkole.odkoduj_tresc(dane) == "Dzień dobry,\nzebranie & bal"
+    assert przedszkole.odkoduj_tresc({"data": {"Message": "to nie base64!"}}) is None
+    assert przedszkole.odkoduj_tresc({"data": []}) is None
 
 
 # ------------------------------------------------------------------ klient
