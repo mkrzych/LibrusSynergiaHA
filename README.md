@@ -4,6 +4,24 @@ Integracja Home Assistant z dziennikiem **Librus Synergia**: oceny, średnie, fr
 
 > Projekt powstał jako fork [LukMaverick/LibrusSynergiaHA](https://github.com/LukMaverick/LibrusSynergiaHA) i jest rozwijany niezależnie. Dane z Librusa pobiera biblioteka [librus-apix](https://github.com/RustySnek/librus-apix).
 
+![HACS: custom](https://img.shields.io/badge/HACS-custom-41BDF5)
+![Home Assistant 2024.8+](https://img.shields.io/badge/Home%20Assistant-2024.8%2B-03a9f4)
+![3 karty Lovelace](https://img.shields.io/badge/karty%20Lovelace-3-43a047)
+![4 blueprinty](https://img.shields.io/badge/blueprinty-4-ffa600)
+
+[Instalacja](#-instalacja) · [Konfiguracja](#️-konfiguracja) · [Karty](#-karty-lovelace) · [Powiadomienia](#-powiadomienia-i-automatyzacje)
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/karta-dzis.png" width="270" alt="Karta librus-card: plan lekcji na dziś">
+  <img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/oceny-przedmioty.png" width="270" alt="Karta librus-oceny-card: oceny według przedmiotów">
+  <img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/terminarz-agenda.png" width="270" alt="Karta librus-terminarz-card: nadchodzące zdarzenia">
+</p>
+<p align="center"><sub>Mockupy kart. Wszystkie dane (dzieci, nauczyciele, oceny, ogłoszenia) są zmyślone.</sub></p>
+
+## 🗺️ Jak to działa
+
+![Librus Synergia → integracja Librus APIX w Home Assistant → sensory, zdarzenia i archiwum → karty i powiadomienia](https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/jak-dziala.png)
+
 ## ✨ Co potrafi
 
 | Obszar | Szczegóły |
@@ -134,31 +152,15 @@ lovelace:
 
 ### `librus-card`: dashboard dziecka
 
-Sześć widoków (`widok:`): `dzis`, `jutro`, `tydzien`, `zadania` (kolory pilności), `plecak` (co spakować plus zadania i sprawdziany na jutro) i `ogloszenia` (archiwum ogłoszeń z pełną treścią i poprzednimi wersjami). Widok tygodnia ma strzałki ◀ Teraz ▶ (2 tygodnie wstecz, 4 w przód).
+Sześć widoków (`widok:`): `dzis`, `jutro`, `tydzien`, `zadania`, `plecak` i `ogloszenia`. Obok definicji YAML widać, czego się po niej spodziewać. Dane na obrazkach są zmyślone, a kolory tła zależą od motywu.
 
-```yaml
-type: custom:librus-card
-widok: tydzien
-slug: ola              # imię z identyfikatorów sensor.librus_ola_*
-```
+#### 🔴 `dzis`: plan na dziś, także dla kilkorga dzieci
 
-Widok `jutro` ma przełącznik **🔴 Dziś / 🟠 Jutro**. Do godziny 12:00 domyślnie pokazuje dziś (plan z oznaczeniem trwającej lekcji), od 12:00 „kartkę na jutro": plan lekcji, sprawdziany, zadania i przedmioty do spakowania. W piątek, sobotę i niedzielę „jutro" to poniedziałek (także gdy jest wolny, wtedy z powodem, np. świętem). Ręczny wybór przełącznika wygrywa z godziną do odświeżenia strony.
+Trwająca lekcja jest obrysowana, sprawdziany i zadania widać przy lekcji, a okienka są zaznaczone. Przełącznik dzieci pojawia się, gdy w `uczniowie` jest więcej niż jedno, i zapamiętuje wybór na urządzeniu.
 
-```yaml
-type: custom:librus-card
-widok: jutro
-slug: ola
-```
-
-Archiwum ogłoszeń (rozwiń ogłoszenie, by zobaczyć treść i poprzednie wersje). Ogłoszenia usunięte z Librusa są domyślnie ukryte; przycisk **🗑️ Pokaż usunięte** wyświetla je z czerwonym paskiem i datą usunięcia:
-
-```yaml
-type: custom:librus-card
-widok: ogloszenia
-slug: ola
-```
-
-Kilkoro dzieci w jednej karcie (przełącznik zapamiętuje wybór na urządzeniu):
+<table>
+<tr>
+<td valign="top">
 
 ```yaml
 type: custom:librus-card
@@ -173,9 +175,114 @@ przedmioty:                               # opcjonalne nadpisania wyglądu
   Matematyka: { emoji: "🔢", kolor: "210 70% 55%" }
 ```
 
+</td>
+<td valign="top" width="400"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/karta-dzis.png" width="360" alt="Widok dzis"></td>
+</tr>
+</table>
+
+#### 🟠 `jutro`: kartka na jutro
+
+Widok ma przełącznik **🔴 Dziś / 🟠 Jutro**. Do godziny 12:00 domyślnie pokazuje dziś (plan z oznaczeniem trwającej lekcji), od 12:00 „kartkę na jutro": plan lekcji, sprawdziany, zadania i przedmioty do spakowania. W piątek, sobotę i niedzielę „jutro" to poniedziałek (także gdy jest wolny, wtedy z powodem, np. świętem). Ręczny wybór przełącznika wygrywa z godziną do odświeżenia strony.
+
+<table>
+<tr>
+<td valign="top">
+
+```yaml
+type: custom:librus-card
+widok: jutro
+slug: ola
+```
+
+</td>
+<td valign="top" width="400"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/karta-jutro.png" width="360" alt="Widok jutro"></td>
+</tr>
+</table>
+
+#### 📅 `tydzien`: cały tydzień
+
+Strzałki ◀ Teraz ▶ pozwalają zajrzeć 2 tygodnie wstecz i 4 w przód.
+
+<table>
+<tr>
+<td valign="top">
+
+```yaml
+type: custom:librus-card
+widok: tydzien
+slug: ola              # imię z identyfikatorów sensor.librus_ola_*
+```
+
+</td>
+<td valign="top" width="400"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/karta-tydzien.png" width="360" alt="Widok tydzien"></td>
+</tr>
+</table>
+
+#### 📚 `zadania`: kolory pilności
+
+<table>
+<tr>
+<td valign="top">
+
+```yaml
+type: custom:librus-card
+widok: zadania
+slug: ola
+```
+
+</td>
+<td valign="top" width="400"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/karta-zadania.png" width="360" alt="Widok zadania"></td>
+</tr>
+</table>
+
+#### 🎒 `plecak`: co spakować
+
+Przedmioty oraz zadania i sprawdziany na następny dzień nauki.
+
+<table>
+<tr>
+<td valign="top">
+
+```yaml
+type: custom:librus-card
+widok: plecak
+slug: ola
+```
+
+</td>
+<td valign="top" width="400"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/karta-plecak.png" width="360" alt="Widok plecak"></td>
+</tr>
+</table>
+
+#### 📢 `ogloszenia`: archiwum ogłoszeń
+
+Rozwiń ogłoszenie, by zobaczyć treść i poprzednie wersje. Ogłoszenia usunięte z Librusa są domyślnie ukryte; przycisk **🗑️ Pokaż usunięte** wyświetla je z czerwonym paskiem i datą usunięcia (tak jak na obrazku).
+
+<table>
+<tr>
+<td valign="top">
+
+```yaml
+type: custom:librus-card
+widok: ogloszenia
+slug: ola
+```
+
+</td>
+<td valign="top" width="400"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/karta-ogloszenia.png" width="360" alt="Widok ogloszenia"></td>
+</tr>
+</table>
+
 ### `librus-terminarz-card`
 
 Terminarz pogrupowany po dniach (Dziś / Jutro / Środa, 14 paź), z ikonami typów, wyróżnionymi sprawdzianami, filtrami, podsumowaniem „2 sprawdziany w ciągu 7 dni" i widokiem miesiąca. Ma edytor wizualny.
+
+<table>
+<tr>
+<td valign="top" align="center"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/terminarz-agenda.png" width="390" alt="Terminarz, widok agenda"><br><sub><code>widok: agenda</code></sub></td>
+<td valign="top" align="center"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/terminarz-miesiac.png" width="390" alt="Terminarz, widok miesiac"><br><sub><code>widok: miesiac</code></sub></td>
+</tr>
+</table>
 
 ```yaml
 type: custom:librus-terminarz-card
@@ -207,6 +314,13 @@ Oceny w dwóch trybach przełączanych u góry karty:
 Poprawione oceny są oznaczone jak w Librusie: w widoku przedmiotów stara i nowa ocena stoją razem w ramce (przekreślona 2 → 4), a na liście przy poprawie widać „Poprawa oceny 2”, a przy starej ocenie „poprawiona na 4”.
 
 Kolory ocen: 1–2 czerwone, 3 pomarańczowe, 4 jasnozielone, 5–6 zielone, oceny nieliczone do średniej (np. „np”, „bz”) szare z przerywaną ramką. Większa odznaka oznacza wyższą wagę. Karta korzysta z kolorów motywu Home Assistanta i tych samych kolorów przedmiotów co `librus-card`. Ma edytor wizualny.
+
+<table>
+<tr>
+<td valign="top" align="center"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/oceny-os.png" width="390" alt="Oceny, oś czasu"><br><sub><code>widok: os</code></sub></td>
+<td valign="top" align="center"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/oceny-przedmioty.png" width="390" alt="Oceny, przedmioty"><br><sub><code>widok: przedmioty</code></sub></td>
+</tr>
+</table>
 
 ```yaml
 type: custom:librus-oceny-card
@@ -246,6 +360,10 @@ Karta czyta atrybut `oceny_wg_przedmiotu` sensora `sensor.oceny`: dla każdego p
 W katalogu repozytorium uruchom `python3 -m http.server` i otwórz `/custom_components/librus_apix/frontend/demo.html`, `demo-terminarz.html` lub `demo-oceny.html` (dane w demach są zmyślone).
 
 ### Prostsze karty z wbudowanych elementów
+
+Nie chcesz kart z integracji? Te cztery definicje używają tylko elementów wbudowanych w Home Assistanta. Tak mniej więcej wyglądają razem (od góry w kolejności jak niżej):
+
+<p align="center"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/proste-karty.png" width="360" alt="Karty entities, gauge i markdown"></p>
 
 Oceny i średnie:
 
@@ -303,6 +421,8 @@ content: >
 ## 🔔 Powiadomienia i automatyzacje
 
 ### Gotowe blueprinty (najprościej)
+
+<p align="center"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/powiadomienia.png" width="360" alt="Przykładowe powiadomienia na telefonie"></p>
 
 Blueprint to gotowa automatyzacja, w której wybierasz tylko telefon i kilka opcji, bez pisania YAML-a. Kliknij **Importuj blueprint**, potwierdź w Home Assistancie, a potem **Ustawienia → Automatyzacje i sceny → Dodaj automatyzację** i wybierz Librus z listy blueprintów.
 
@@ -492,6 +612,12 @@ docker-compose up -d
 # testy logiki (z atrapami HA)
 pip install -r requirements_test.txt
 pytest tests/
+```
+
+Obrazki w README generuje skrypt [`tools/diagrams/build_diagrams.py`](tools/diagrams/build_diagrams.py) (SVG z Pythona, PNG przez Chrome w trybie headless; ścieżkę do Chrome można podać w zmiennej `CHROME`). Po zmianie wyglądu karty popraw funkcję w skrypcie i uruchom:
+
+```bash
+python3 tools/diagrams/build_diagrams.py
 ```
 
 W CI działają trzy workflowy: testy (`tests.yml`), `hassfest` oraz walidacja HACS (`validate.yml`). Pull requesty są mile widziane.
