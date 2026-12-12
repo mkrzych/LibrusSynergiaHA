@@ -930,7 +930,9 @@ async def _async_klient_wpisu(hass: HomeAssistant, entry: ConfigEntry):
                     "Nie udalo sie sprawdzic, czy to konto przedszkolne (%s) - "
                     "przeladuj integracje, zeby sprobowac ponownie", blad,
                 )
-                raise ConfigEntryError(str(ex)) from ex
+                # Przy captcha pokazujemy prawdziwa przyczyne, a nie "Brak dostepu"
+                powod = blad if isinstance(blad, BladCaptcha) else ex
+                raise ConfigEntryError(str(powod)) from powod
             if dane is None:
                 raise ConfigEntryError(str(ex)) from ex
             hass.config_entries.async_update_entry(entry, data={**entry.data, **dane})

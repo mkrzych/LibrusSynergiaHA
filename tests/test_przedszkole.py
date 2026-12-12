@@ -520,8 +520,10 @@ def test_nieudane_sprawdzenie_przedszkola_nie_ponawia_logowan(blad):
     with patch.object(pkg, "zaloguj", MagicMock(side_effect=pkg.BrakDostepuSynergii("x"))), patch.object(
         pkg, "sprawdz_przedszkole", AsyncMock(side_effect=blad)
     ):
-        with pytest.raises(_ha_stub.ConfigEntryError):
+        with pytest.raises(_ha_stub.ConfigEntryError) as info:
             asyncio.run(pkg._async_klient_wpisu(hass, entry))
+    # Captcha ma wlasny komunikat, reszta zostaje przy "Brak dostepu"
+    assert str(info.value) == ("c" if isinstance(blad, bramka.BladCaptcha) else "x")
 
 
 def test_przedszkole_ma_osobny_stan_od_szkoly():
