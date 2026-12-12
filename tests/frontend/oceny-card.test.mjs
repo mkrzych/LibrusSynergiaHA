@@ -24,7 +24,7 @@ function model(wgPrzedmiotu, ui = {}, cfg = {}) {
 }
 
 test("CARD_VERSION", () => {
-  assert.equal(M.CARD_VERSION, "2.5.0");
+  assert.equal(M.CARD_VERSION, "2.5.1");
   assert.equal(M.czyInnaWersja(M.CARD_VERSION), false);
   assert.equal(M.czyInnaWersja("2.1.1"), true);
   assert.equal(M.czyInnaWersja(null), false);
