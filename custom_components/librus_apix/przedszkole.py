@@ -234,6 +234,7 @@ class PrzedszkoleClient:
         self._szukano: Optional[float] = None
         self._slowniki: Optional[tuple] = None  # (czas, zajecia, sale, uzytkownicy)
         self._uczen: Any = None
+        self._ostatni_uczen: Any = None  # na cykl, w ktorym nie da sie pobrac /Me
         self._wiadomosci_start: Optional[int] = None  # numer logowania, dla ktorego sa gotowe
         self._wiadomosci_byly = False
         self._odmowy_wiadomosci = 0
@@ -444,7 +445,7 @@ class PrzedszkoleClient:
             raise
         except BladBramki as ex:
             _LOGGER.warning("Nie udalo sie pobrac danych dziecka: %s", ex)
-            return None
+            return self._ostatni_uczen
         grupa: Dict[str, Any] = {}
         wychowawca = ""
         try:
@@ -472,6 +473,7 @@ class PrzedszkoleClient:
             school="",
             lucky_number="",
         )
+        self._ostatni_uczen = uczen
         if uczen.class_name:  # niepelne dane pobieramy ponownie w nastepnym cyklu
             self._uczen = uczen
         return uczen

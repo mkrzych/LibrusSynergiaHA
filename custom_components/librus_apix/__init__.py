@@ -924,10 +924,13 @@ async def _async_klient_wpisu(hass: HomeAssistant, entry: ConfigEntry):
                 dane = await sprawdz_przedszkole(
                     hass, entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
                 )
-            except BladCaptcha as blad:
-                raise ConfigEntryError(str(blad)) from blad
-            except BladBramki as blad:
-                raise ConfigEntryNotReady(f"Nie udalo sie sprawdzic konta: {blad}") from blad
+            except Exception as blad:  # noqa: BLE001
+                # Bez ponawiania: konto szkolne z 2FA czy regulaminem logowaloby sie w kolko
+                _LOGGER.warning(
+                    "Nie udalo sie sprawdzic, czy to konto przedszkolne (%s) - "
+                    "przeladuj integracje, zeby sprobowac ponownie", blad,
+                )
+                raise ConfigEntryError(str(ex)) from ex
             if dane is None:
                 raise ConfigEntryError(str(ex)) from ex
             hass.config_entries.async_update_entry(entry, data={**entry.data, **dane})
@@ -957,7 +960,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .sensor import LibrusDataUpdateCoordinator
 
     coordinator = LibrusDataUpdateCoordinator(hass, client, entry)
-    await coordinator.async_config_entry_first_refresh()
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except Exception:
+        zamknij = getattr(client, "async_close", None)
+        if zamknij:
+            await zamknij()
+        raise
 
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = {"client": client, "coordinator": coordinator}

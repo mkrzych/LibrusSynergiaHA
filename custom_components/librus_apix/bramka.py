@@ -164,7 +164,9 @@ class Bramka:
     async def zaloguj(self) -> None:
         """Pelne logowanie haslem. Rzuca BladLogowania albo BladPolaczenia."""
         if self._blokada and time.monotonic() < self._blokada[0]:
-            raise self._blokada[1]
+            blad = self._blokada[1]
+            # Nowy obiekt: ponownie rzucany ten sam zbieralby coraz dluzszy traceback
+            raise type(blad)(str(blad), blad.status)
         self._haslo_ostatnio = time.monotonic()
         # Stary oauth_token udawalby udane logowanie, gdy lancuch stanie np. na regulaminie
         self.session.cookie_jar.clear(lambda morsel: morsel.key == "oauth_token")
@@ -174,8 +176,14 @@ class Bramka:
         except BladLogowania as ex:
             self._blokada = (time.monotonic() + BLOKADA_S, ex)
             raise
+        except BladPolaczenia as ex:
+            # Kazde nastepne zapytanie tez wyslaloby haslo - przy 429/503 to prosta droga do captcha
+            self._blokada = (time.monotonic() + ODSTEP_HASLA_S, ex)
+            raise
         except (aiohttp.ClientError, asyncio.TimeoutError) as ex:
-            raise BladPolaczenia(f"Brak polaczenia przy logowaniu: {type(ex).__name__}") from ex
+            blad = BladPolaczenia(f"Brak polaczenia przy logowaniu: {type(ex).__name__}")
+            self._blokada = (time.monotonic() + ODSTEP_HASLA_S, blad)
+            raise blad from ex
         self._blokada = None
         self._nowa_sesja()
         _LOGGER.debug("Zalogowano do nowego panelu Synergii")

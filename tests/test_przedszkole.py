@@ -483,3 +483,88 @@ def test_captcha_to_osobny_komunikat():
     with patch.object(pkg, "sprawdz_przedszkole", AsyncMock(side_effect=bramka.BladCaptcha("c"))):
         with pytest.raises(cf.WymaganaCaptcha):
             asyncio.run(cf.validate_input(hass, {"username": "u", "password": "p"}))
+
+
+# ------------------------------------------------------------------ druga recenzja
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_awaria_przy_logowaniu_nie_wysyla_hasla_przy_kazdym_zapytaniu(status):
+    async def run():
+        def trasy(metoda, url, params):
+            if url == bramka.URL_PORTAL:
+                return Odpowiedz(302, naglowki={"Location": bramka.URL_AUTORYZACJA})
+            if metoda == "POST":
+                return Odpowiedz(tresc={"goTo": "/OAuth/dalej"})
+            if url.endswith("/OAuth/dalej"):
+                return Odpowiedz(status)
+            return Odpowiedz()
+
+        s = Sesja(trasy)
+        b = bramka.Bramka(s, "u", "p")
+        bledy = []
+        for _ in range(6):
+            with pytest.raises(bramka.BladPolaczenia) as info:
+                await b.pobierz(f"{bramka.DANE}/Me")
+            bledy.append(info.value)
+        assert s.ile("OAuth/Authorization", "POST") == 1
+        assert bledy[1] is not bledy[2]
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("blad", [bramka.BladPolaczenia("503"), bramka.BladCaptcha("c"), KeyError("x")]
+                         if bramka else [])
+def test_nieudane_sprawdzenie_przedszkola_nie_ponawia_logowan(blad):
+    hass, entry = MagicMock(), MagicMock()
+    entry.data = {"username": "u", "password": "p"}
+    with patch.object(pkg, "zaloguj", MagicMock(side_effect=pkg.BrakDostepuSynergii("x"))), patch.object(
+        pkg, "sprawdz_przedszkole", AsyncMock(side_effect=blad)
+    ):
+        with pytest.raises(_ha_stub.ConfigEntryError):
+            asyncio.run(pkg._async_klient_wpisu(hass, entry))
+
+
+def test_przedszkole_ma_osobny_stan_od_szkoly():
+    sensor = load_full("sensor")
+    szkolny = sensor.LibrusDataUpdateCoordinator(MagicMock(), pkg.LibrusApiClient("u", "p"), "wpis")
+    k = przedszkole.PrzedszkoleClient(FakeBramka())
+    maluch = sensor.LibrusDataUpdateCoordinator(MagicMock(), k, "wpis")
+    # Klucze szkolne bez zmian - istniejace instalacje czytaja swoje archiwum
+    assert szkolny._seen_store.key == "librus_apix_wpis_seen"
+    assert szkolny._ogloszenia_store.key == "librus_apix_wpis_ogloszenia"
+    assert maluch._seen_store.key == "librus_apix_wpis_przedszkole_seen"
+    assert maluch._ogloszenia_store.key == "librus_apix_wpis_przedszkole_ogloszenia"
+
+
+def test_blad_me_zostawia_ostatnie_dane_dziecka():
+    fake = FakeBramka()
+    fake.odmowa.add("/groups/")  # dane niepelne, wiec pobierane w kazdym cyklu
+    k = przedszkole.PrzedszkoleClient(fake, dziecko=DZIECKO)
+    assert asyncio.run(k.async_get_student_information()).name == "Ola Kowalska"
+    fake.odmowa.add("/Me")
+    assert asyncio.run(k.async_get_student_information()).name == "Ola Kowalska"
+
+
+def test_nieudane_pierwsze_pobranie_zamyka_sesje():
+    hass, entry = MagicMock(), MagicMock()
+    klient = MagicMock()
+    klient.async_close = AsyncMock()
+    koordynator = MagicMock()
+    koordynator.async_config_entry_first_refresh = AsyncMock(side_effect=RuntimeError("x"))
+    sensor = load_full("sensor")
+    with patch.object(pkg, "_async_klient_wpisu", AsyncMock(return_value=klient)), patch.object(
+        sensor, "LibrusDataUpdateCoordinator", MagicMock(return_value=koordynator)
+    ):
+        with pytest.raises(RuntimeError):
+            asyncio.run(pkg.async_setup_entry(hass, entry))
+    klient.async_close.assert_awaited_once()
+
+
+def test_usluga_tygodnia_przy_odrzuconym_logowaniu(monkeypatch):
+    sensor = load_full("sensor")
+    monkeypatch.setattr(sensor.dt_util, "now", lambda: datetime(2026, 10, 14, 10, 0, tzinfo=timezone.utc))
+    k = przedszkole.PrzedszkoleClient(FakeBramka(), dziecko=DZIECKO)
+    k.async_get_timetable = AsyncMock(side_effect=bramka.BladLogowania("zle"))
+    koordynator = sensor.LibrusDataUpdateCoordinator(MagicMock(), k, "wpis")
+    with pytest.raises(_ha_stub.HomeAssistantError):
+        asyncio.run(koordynator.async_pobierz_tydzien(None))

@@ -22,6 +22,7 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
+from .bramka import BladLogowania
 from .const import (
     DOMAIN,
     MODUL_NIEDOSTEPNY,
@@ -253,8 +254,13 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
         self._seen_wczytane: bool = False
         self._seen_po_wczytaniu: bool = False  # pierwszy cykl po wczytaniu stanu ze Store
         self._seen_zapisane: Optional[Dict[str, Any]] = None
+        # Przedszkole ma osobny stan: ogloszenia i wiadomosci maja tam inne identyfikatory, a po
+        # zmianie typu wpisu wspolny stan dalby fale zdarzen "usuniete" i "nowe"
+        przedrostek = f"{DOMAIN}_{self.entry_id}"
+        if getattr(client, "typ", None) == TYP_PRZEDSZKOLE:
+            przedrostek += "_przedszkole"
         self._seen_store: Optional[Store] = (
-            Store(hass, 1, f"{DOMAIN}_{self.entry_id}_seen") if self.entry_id else None
+            Store(hass, 1, f"{przedrostek}_seen") if self.entry_id else None
         )
         # Plan lekcji: pobierany rzadziej niz reszta danych
         self._plan: Optional[Dict[str, Any]] = None
@@ -274,7 +280,7 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
         self._ogloszenia_zapisane: Optional[Dict[str, Any]] = None
         self._ogloszenia_synchronizacja: Optional[str] = None
         self._ogloszenia_store: Optional[Store] = (
-            Store(hass, 1, f"{DOMAIN}_{self.entry_id}_ogloszenia") if self.entry_id else None
+            Store(hass, 1, f"{przedrostek}_ogloszenia") if self.entry_id else None
         )
         self._zadania_blad_od: Optional[datetime] = None
         self._zadania_aktualne: bool = True
@@ -722,7 +728,10 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
             if w_cache and teraz - w_cache[0] < TYDZIEN_CACHE_TTL:
                 return w_cache[1]
 
-            tt = await self.client.async_get_timetable(start=poczatek, weeks=1)
+            try:
+                tt = await self.client.async_get_timetable(start=poczatek, weeks=1)
+            except BladLogowania as err:
+                raise HomeAssistantError(f"Librus odrzucil logowanie: {err}") from err
             if tt is None:
                 if w_cache:
                     return {**w_cache[1], "nieaktualne": True}
