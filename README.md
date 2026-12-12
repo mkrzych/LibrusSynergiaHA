@@ -52,7 +52,11 @@ Dane odświeżają się **co 2 godziny**. Pierwsze uruchomienie tylko zapamiętu
 
 ### 🧸 Przedszkole i zerówka
 
-Konto dziecka w przedszkolu lub zerówce nie ma w Librusie sekcji „Oceny”. Integracja rozpoznaje to po menu Synergii i działa bez ocen: `sensor.oceny` pokazuje 0 z atrybutem `oceny_dostepne: false`, `sensor.srednia_ocen` jest niedostępny, a karta ocen wyświetla „To konto nie ma w Librusie modułu ocen”. Pozostałe dane (wiadomości, terminarz, ogłoszenia, frekwencja, zadania) działają normalnie.
+Są dwa rodzaje takich kont i integracja rozpoznaje je sama.
+
+**Przedszkole w nowym panelu** (klasyczna Synergia odpowiada „Brak dostępu”): integracja loguje się do nowego panelu i pobiera **plan zajęć, ogłoszenia i wiadomości**. Ocen, frekwencji, uwag, zadań i terminarza takie konto nie ma, więc czujniki ocen, frekwencji, nieobecności, uwag i szczęśliwego numerka nie są tworzone. Bloki zajęć nie mają numerów lekcji, więc numery w planie nadawane są według kolejnych godzin rozpoczęcia. Ta ścieżka jest **eksperymentalna**: powstała bez dostępu do konta przedszkolnego. Jeśli coś nie działa, włącz log debug dla `custom_components.librus_apix` i dołącz go do zgłoszenia (identyfikatory dziecka są w nim zamaskowane, ale przejrzyj log przed wysłaniem). Wpis, który wcześniej kończył się błędem „Brak dostępu”, wystarczy przeładować. Gdy ten sam login dostanie klasyczną Synergię z ocenami (dziecko idzie do szkoły), po przeładowaniu wpis sam wróci na ścieżkę szkolną.
+
+**Konto na klasycznej Synergii bez ocen** (np. zerówka): nie ma sekcji „Oceny”. Integracja rozpoznaje to po menu Synergii i działa bez ocen: `sensor.oceny` pokazuje 0 z atrybutem `oceny_dostepne: false`, `sensor.srednia_ocen` jest niedostępny, a karta ocen wyświetla „To konto nie ma w Librusie modułu ocen”. Pozostałe dane (wiadomości, terminarz, ogłoszenia, frekwencja, zadania) działają normalnie.
 
 Brak modułu jest sprawdzany przy każdym odświeżeniu, więc gdy dziecko pójdzie do szkoły i ten sam login dostanie oceny, integracja przełączy się sama. Pierwsze pobrane oceny tylko zapamięta (bez lawiny powiadomień), przeładuje się raz, żeby utworzyć czujniki przedmiotów, a od następnego odświeżenia każda nowa ocena wyśle zdarzenie. Jeśli szkoła wyda nowy login, dodaj go jako nowy wpis integracji i usuń stary.
 
@@ -499,6 +503,6 @@ W CI działają trzy workflowy: testy (`tests.yml`), `hassfest` oraz walidacja H
 
 ## 📄 Licencja i pochodzenie
 
-Licencja [MIT](LICENSE). Projekt rozwija [Marcin Krzych](https://github.com/mkrzych) jako fork [LukMaverick/LibrusSynergiaHA](https://github.com/LukMaverick/LibrusSynergiaHA) (MIT). Dane z Librusa pobiera [librus-apix](https://github.com/RustySnek/librus-apix) autorstwa RustySnek.
+Licencja [MIT](LICENSE). Projekt rozwija [Marcin Krzych](https://github.com/mkrzych) jako fork [LukMaverick/LibrusSynergiaHA](https://github.com/LukMaverick/LibrusSynergiaHA) (MIT). Dane z Librusa pobiera [librus-apix](https://github.com/RustySnek/librus-apix) autorstwa RustySnek. Obsługa przedszkola w nowym panelu (`bramka.py`, `przedszkole.py`) jest wzorowana na [librus-synergia](https://github.com/MichalZaniewicz/librus-synergia) (MIT, Copyright (c) 2026 Michał Zaniewicz; część przedszkolną przygotował tam @Lucaspog).
 
 Projekt nie jest związany z firmą Librus ani przez nią wspierany.

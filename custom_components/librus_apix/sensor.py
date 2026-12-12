@@ -31,6 +31,7 @@ from .const import (
     TYDZIEN_CACHE_TTL,
     TYDZIEN_OKNO_NAPRZOD,
     TYDZIEN_OKNO_WSTECZ,
+    TYP_PRZEDSZKOLE,
     TYPY_SPRAWDZIAN,
     VERSION,
     ZADANIA_TRESC_HORYZONT_DNI,
@@ -154,6 +155,18 @@ async def async_setup_entry(
 
     # Czujnik globalnej sredniej
     entities.append(LibrusSredniaOcenSensor(coordinator, config_entry))
+
+    if getattr(coordinator.client, "typ", None) == TYP_PRZEDSZKOLE:
+        # Przedszkole nie ma ocen, frekwencji, uwag ani numerka - nie tworzymy pustych encji
+        bez = (
+            LibrusSzczesliwyNumerekSensor,
+            LibrusOcenySensor,
+            LibrusSredniaOcenSensor,
+            LibrusFrekwencjaSensor,
+            LibrusNieobecnosciSensor,
+            LibrusUwagiSensor,
+        )
+        entities = [e for e in entities if not isinstance(e, bez)]
 
     async_add_entities(entities)
 

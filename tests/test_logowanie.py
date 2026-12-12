@@ -89,7 +89,9 @@ def _hass_i_wpis():
 )
 def test_setup_entry_bledy_logowania(blad, oczekiwany):
     hass, entry = _hass_i_wpis()
-    with patch.object(pkg, "zaloguj", MagicMock(side_effect=blad)):
+    with patch.object(pkg, "zaloguj", MagicMock(side_effect=blad)), patch.object(
+        pkg, "sprawdz_przedszkole", AsyncMock(return_value=None)
+    ):
         with pytest.raises(oczekiwany):
             asyncio.run(pkg.async_setup_entry(hass, entry))
     hass.config_entries.async_forward_entry_setups.assert_not_called()
@@ -132,8 +134,9 @@ def test_validate_input_rozroznia_bledy(blad, wyjatek):
     oczekiwany = getattr(cf, wyjatek, None) or ValueError
     hass = MagicMock()
     hass.async_add_executor_job = AsyncMock(side_effect=bledy[blad])
-    with pytest.raises(oczekiwany):
-        asyncio.run(cf.validate_input(hass, {"username": "u", "password": "p"}))
+    with patch.object(pkg, "sprawdz_przedszkole", AsyncMock(return_value=None)):
+        with pytest.raises(oczekiwany):
+            asyncio.run(cf.validate_input(hass, {"username": "u", "password": "p"}))
 
 
 def test_validate_input_ok():
@@ -141,4 +144,7 @@ def test_validate_input_ok():
     hass = MagicMock()
     hass.async_add_executor_job = AsyncMock(return_value=(MagicMock(), "t"))
     wynik = asyncio.run(cf.validate_input(hass, {"username": "13054150", "password": "p"}))
-    assert wynik == {"title": "Librus APIX (13054150)"}
+    assert wynik == {
+        "title": "Librus APIX (13054150)",
+        "data": {"username": "13054150", "password": "p"},
+    }

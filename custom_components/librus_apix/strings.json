@@ -14,6 +14,7 @@
       "cannot_connect": "Nie udało się połączyć z Librusem (sieć albo przerwa techniczna). Spróbuj ponownie za chwilę.",
       "invalid_auth": "Librus odrzucił login lub hasło.",
       "brak_dostepu": "Librus przyjął login i hasło, ale Synergia nie wpuszcza sesji („Brak dostępu”). Zaloguj się raz na synergia.librus.pl, zaakceptuj komunikaty (regulamin, zmiana hasła) i sprawdź, czy konto nie ma włączonego logowania dwuetapowego (2FA), którego integracja nie obsługuje.",
+      "captcha": "Librus żąda captcha. Zaloguj się raz w przeglądarce, odczekaj chwilę i spróbuj ponownie.",
       "unknown": "Unexpected error occurred"
     },
     "abort": {

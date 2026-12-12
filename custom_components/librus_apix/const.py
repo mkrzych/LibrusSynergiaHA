@@ -19,6 +19,13 @@ TIMETABLE_REFRESH = timedelta(hours=4)
 # wczytalo sie poprawnie, ale nie ma w nim linku do ocen. Inny od None (blad) i od [] (brak ocen).
 MODUL_NIEDOSTEPNY = "modul_niedostepny"
 
+# Typ konta w entry.data; brak klucza = konto szkolne (klasyczna Synergia)
+CONF_TYP = "typ"
+TYP_PRZEDSZKOLE = "przedszkole"
+CONF_DZIECKO = "dziecko"  # identyfikator dziecka w nowym panelu
+CONF_CIASTECZKA = "ciasteczka"
+CONF_ZALOGOWANO = "zalogowano"
+
 # Default values
 DEFAULT_MESSAGES_COUNT = 10
 

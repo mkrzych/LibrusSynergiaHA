@@ -109,7 +109,7 @@ async def test_config_flow_duplicate_login_aborts(hass: HomeAssistant):
     creds = {"username": "Jan", "password": "x"}
     with patch(
         "custom_components.librus_apix.config_flow.validate_input",
-        AsyncMock(return_value={"title": "Librus APIX (Jan)"}),
+        AsyncMock(return_value={"title": "Librus APIX (Jan)", "data": {"username": "Jan", "password": "x"}}),
     ), patch("custom_components.librus_apix.async_setup_entry", AsyncMock(return_value=True)):
         r1 = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
         r1 = await hass.config_entries.flow.async_configure(r1["flow_id"], creds)

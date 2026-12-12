@@ -21,22 +21,29 @@ from homeassistant.exceptions import (
     ServiceValidationError,
 )
 from homeassistant.const import CONF_USERNAME, CONF_PASSWORD
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
 from bs4 import BeautifulSoup
+from requests.cookies import RequestsCookieJar
 from librus_apix.client import Client, new_client
 from librus_apix.exceptions import AuthorizationError, ParseError, TokenError
 from librus_apix.helpers import no_access_check
 
+from .bramka import BladBramki, BladCaptcha, BladLogowania, Bramka
 from .const import (
     BLOKADA_LOGOWANIA_S,
+    CONF_CIASTECZKA,
+    CONF_DZIECKO,
+    CONF_TYP,
+    CONF_ZALOGOWANO,
     DOMAIN,
     MODUL_NIEDOSTEPNY,
     SCAN_INTERVAL,
     SZCZEGOLY_TERMINARZA_LIMIT,
     SZCZEGOLY_TERMINARZA_TTL_S,
+    TYP_PRZEDSZKOLE,
     ZADANIA_NAPRZOD_DNI,
     ZADANIA_WSTECZ_DNI,
 )
@@ -44,6 +51,7 @@ from .karta import async_register_frontend
 from .moduly import HREF_OCENY, modul_w_menu
 from .oceny import komentarz_z_opisu, liczy_sie, poprawy_z_opisu, waga_oceny
 from .plan import normalizuj_tydzien, poniedzialek
+from .przedszkole import PrzedszkoleClient
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -84,6 +92,9 @@ def zaloguj(username: str, password: str):
     BrakDostepuSynergii albo bledy sieciowe.
     """
     client = new_client()
+    # librus-apix 1.6 ma jeden slownik ciasteczek wspolny dla wszystkich klientow - przy dwoch
+    # kontach w jednym HA mieszalby sesje
+    client.cookies = RequestsCookieJar()
     token = client.get_token(username, password)
     resp = client.get(client.INFO_URL)
     if "/loguj" in str(getattr(resp, "url", "") or ""):
@@ -811,21 +822,135 @@ async def async_setup(hass: HomeAssistant, config: Dict[str, Any]) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Librus APIX from a config entry."""
-    username = entry.data[CONF_USERNAME]
-    password = entry.data[CONF_PASSWORD]
+def _nowa_bramka(hass: HomeAssistant, dane: Dict[str, Any], na_zmiane=None) -> Bramka:
+    """Bramka nowego panelu z wlasna sesja HTTP (ciasteczka nie moga sie mieszac miedzy kontami)."""
+    return Bramka(
+        async_create_clientsession(hass),
+        dane[CONF_USERNAME],
+        dane[CONF_PASSWORD],
+        ciasteczka=dane.get(CONF_CIASTECZKA),
+        zalogowano=dane.get(CONF_ZALOGOWANO, 0.0),
+        na_zmiane=na_zmiane,
+    )
 
-    client = LibrusApiClient(username, password)
 
+async def sprawdz_przedszkole(
+    hass: HomeAssistant, username: str, password: str
+) -> Optional[Dict[str, Any]]:
+    """Dla konta odrzuconego przez klasyczna Synergie: dane wpisu przedszkolnego albo None.
+
+    Rzuca BladBramki, gdy nie dalo sie tego sprawdzic (siec, przerwa techniczna).
+    """
+    dane = {CONF_USERNAME: username, CONF_PASSWORD: password}
+    klient = PrzedszkoleClient(_nowa_bramka(hass, dane))
+    try:
+        if not await klient.async_czy_przedszkole():
+            return None
+        nowe = {
+            CONF_TYP: TYP_PRZEDSZKOLE,
+            CONF_CIASTECZKA: klient.bramka.ciasteczka(),
+            CONF_ZALOGOWANO: time.time(),
+        }
+        if klient.dziecko:
+            nowe[CONF_DZIECKO] = klient.dziecko
+        return {**dane, **nowe}
+    except BladCaptcha:
+        raise  # uzytkownik musi wiedziec o captcha, a nie dostac "Brak dostepu"
+    except BladLogowania as ex:
+        _LOGGER.debug("Nowy panel tez odrzucil logowanie: %s", ex)
+        return None
+    finally:
+        await klient.async_close()
+
+
+def _klient_przedszkola(hass: HomeAssistant, entry: ConfigEntry) -> PrzedszkoleClient:
+    """Klient z zapisem ciasteczek i identyfikatora dziecka do wpisu (przetrwaja restart HA)."""
+
+    def _zapisz(zmiany: Dict[str, Any]) -> None:
+        if any(entry.data.get(k) != v for k, v in zmiany.items()):
+            hass.config_entries.async_update_entry(entry, data={**entry.data, **zmiany})
+
+    bramka = _nowa_bramka(
+        hass,
+        entry.data,
+        na_zmiane=lambda c, kiedy: _zapisz({CONF_CIASTECZKA: c, CONF_ZALOGOWANO: kiedy}),
+    )
+    return PrzedszkoleClient(
+        bramka,
+        dziecko=entry.data.get(CONF_DZIECKO),
+        na_dziecko=lambda lid: _zapisz({CONF_DZIECKO: lid}),
+    )
+
+
+async def _async_klient_szkolny_dla_przedszkola(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> Optional[LibrusApiClient]:
+    """Wpis przedszkolny, ktory dziala na klasycznej Synergii z ocenami, wraca na sciezke szkolna.
+
+    Dziecko poszlo do szkoly z tym samym loginem albo wpis zostal blednie rozpoznany. Wymagany
+    jest dowod (menu z modulem ocen) - sama udana odpowiedz strony to za malo.
+    """
+    client = LibrusApiClient(entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD])
     try:
         await client.async_zaloguj()
-    except BrakDostepuSynergii as ex:
-        raise ConfigEntryError(str(ex)) from ex
-    except AuthorizationError as ex:
+        loop = asyncio.get_running_loop()
+        if await loop.run_in_executor(None, client._modul_ocen_w_menu) is not True:
+            return None
+    except Exception as ex:  # noqa: BLE001 - zwykle "Brak dostepu": to nadal przedszkole
+        _LOGGER.debug("Klasyczna Synergia niedostepna dla wpisu przedszkolnego: %s", ex)
+        return None
+    klucze = (CONF_TYP, CONF_DZIECKO, CONF_CIASTECZKA, CONF_ZALOGOWANO)
+    hass.config_entries.async_update_entry(
+        entry, data={k: v for k, v in entry.data.items() if k not in klucze}
+    )
+    _LOGGER.info("Konto ma klasyczna Synergie z ocenami - wpis obslugiwany jako szkolny")
+    return client
+
+
+async def _async_klient_wpisu(hass: HomeAssistant, entry: ConfigEntry):
+    """Zalogowany klient wlasciwy dla typu konta. Rzuca ConfigEntryError / ConfigEntryNotReady."""
+    if entry.data.get(CONF_TYP) == TYP_PRZEDSZKOLE:
+        szkolny = await _async_klient_szkolny_dla_przedszkola(hass, entry)
+        if szkolny is not None:
+            return szkolny
+    else:
+        client = LibrusApiClient(entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD])
+        try:
+            await client.async_zaloguj()
+            return client
+        except BrakDostepuSynergii as ex:
+            # Wpis dodany przed obsluga przedszkola - sprawdz raz, czy to takie konto
+            try:
+                dane = await sprawdz_przedszkole(
+                    hass, entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
+                )
+            except BladCaptcha as blad:
+                raise ConfigEntryError(str(blad)) from blad
+            except BladBramki as blad:
+                raise ConfigEntryNotReady(f"Nie udalo sie sprawdzic konta: {blad}") from blad
+            if dane is None:
+                raise ConfigEntryError(str(ex)) from ex
+            hass.config_entries.async_update_entry(entry, data={**entry.data, **dane})
+        except AuthorizationError as ex:
+            raise ConfigEntryError(f"Librus odrzucil logowanie: {ex}") from ex
+        except Exception as ex:  # noqa: BLE001 - przerwa techniczna, siec: HA sprobuje ponownie
+            raise ConfigEntryNotReady(f"Nie udalo sie polaczyc z Librusem: {ex}") from ex
+
+    klient = _klient_przedszkola(hass, entry)
+    try:
+        await klient.async_zaloguj()
+    except BladLogowania as ex:
+        await klient.async_close()
         raise ConfigEntryError(f"Librus odrzucil logowanie: {ex}") from ex
-    except Exception as ex:  # noqa: BLE001 - przerwa techniczna, siec: HA sprobuje ponownie
+    except BladBramki as ex:
+        await klient.async_close()
         raise ConfigEntryNotReady(f"Nie udalo sie polaczyc z Librusem: {ex}") from ex
+    return klient
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up Librus APIX from a config entry."""
+    client = await _async_klient_wpisu(hass, entry)
 
     # Pierwsze pobranie przed przekazaniem platform - HA wymaga, by ConfigEntryNotReady
     # padalo tutaj, a nie w platformie sensor
@@ -848,6 +973,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
     if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id)
+        dane = hass.data[DOMAIN].pop(entry.entry_id)
+        zamknij = getattr(dane.get("client"), "async_close", None)
+        if zamknij:
+            await zamknij()
 
     return unload_ok
