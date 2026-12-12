@@ -1,0 +1,58 @@
+blueprint:
+  name: Librus – terminarz do kalendarza
+  description: >-
+    Każdy nowy wpis z terminarza Librusa dodaje jako całodniowe wydarzenie w
+    wybranym kalendarzu (np. lokalnym albo Google). Dotyczy tylko wpisów
+    nowych od momentu włączenia; zmiany i usunięcia w Librusie nie są
+    przenoszone.
+  domain: automation
+  source_url: https://github.com/mkrzych/LibrusSynergiaHA/blob/main/blueprints/automation/librus_apix/terminarz_do_kalendarza.yaml
+  homeassistant:
+    min_version: 2024.8.0
+  input:
+    kalendarz:
+      name: Kalendarz
+      description: Kalendarz, który pozwala dodawać wydarzenia.
+      selector:
+        entity:
+          domain: calendar
+    dziecko:
+      name: Tylko to dziecko
+      description: Imię i nazwisko jak w Librusie. Puste = wszystkie dzieci.
+      default: ""
+      selector:
+        text:
+    tylko_wazne:
+      name: Tylko sprawdziany i kartkówki
+      default: false
+      selector:
+        boolean:
+
+mode: queued
+max: 50
+
+trigger:
+  - platform: event
+    event_type: librus_apix_nowe_zdarzenie
+
+variables:
+  dziecko: !input dziecko
+  tylko_wazne: !input tylko_wazne
+  d: "{{ trigger.event.data }}"
+
+condition:
+  - condition: template
+    value_template: >-
+      {{ (dziecko | trim == '' or d.uczen == dziecko | trim)
+         and (not tylko_wazne or d.wazne == true) }}
+
+action:
+  - action: calendar.create_event
+    target:
+      entity_id: !input kalendarz
+    data:
+      summary: >-
+        {{ (d.uczen.split()[0] ~ ': ') if d.uczen else '' }}{{ d.tytul }}{{ (' – ' ~ d.przedmiot) if d.przedmiot and d.przedmiot != d.tytul else '' }}
+      description: "Z Librusa{{ (', godz. ' ~ d.godzina) if d.godzina else '' }}"
+      start_date: "{{ d.data }}"
+      end_date: "{{ (strptime(d.data, '%Y-%m-%d') + timedelta(days=1)).strftime('%Y-%m-%d') }}"

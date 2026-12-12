@@ -1,0 +1,105 @@
+blueprint:
+  name: Librus – podsumowanie tygodnia
+  description: >-
+    Raz w tygodniu (domyślnie w niedzielę wieczorem) wysyła oceny i
+    nieobecności z ostatnich 7 dni oraz sprawdziany na nadchodzące 7 dni.
+  domain: automation
+  source_url: https://github.com/mkrzych/LibrusSynergiaHA/blob/main/blueprints/automation/librus_apix/podsumowanie_tygodnia.yaml
+  homeassistant:
+    min_version: 2024.8.0
+  input:
+    telefon:
+      name: Telefon
+      description: Urządzenie z aplikacją Home Assistant, na które trafi powiadomienie.
+      selector:
+        device:
+          integration: mobile_app
+    oceny:
+      name: Sensor „Oceny”
+      description: Np. sensor.oceny.
+      selector:
+        entity:
+          integration: librus_apix
+          domain: sensor
+    nieobecnosci:
+      name: Sensor „Nieobecności”
+      description: Np. sensor.nieobecnosci.
+      selector:
+        entity:
+          integration: librus_apix
+          domain: sensor
+    terminarz:
+      name: Sensor „Terminarz”
+      description: Np. sensor.terminarz.
+      selector:
+        entity:
+          integration: librus_apix
+          domain: sensor
+    godzina:
+      name: Godzina
+      default: "18:00:00"
+      selector:
+        time:
+    dni_tygodnia:
+      name: Dni tygodnia
+      default: [sun]
+      selector:
+        select:
+          multiple: true
+          mode: list
+          options:
+            - label: Poniedziałek
+              value: mon
+            - label: Wtorek
+              value: tue
+            - label: Środa
+              value: wed
+            - label: Czwartek
+              value: thu
+            - label: Piątek
+              value: fri
+            - label: Sobota
+              value: sat
+            - label: Niedziela
+              value: sun
+
+mode: single
+
+trigger:
+  - platform: time
+    at: !input godzina
+
+variables:
+  oceny: !input oceny
+  nieobecnosci: !input nieobecnosci
+  terminarz: !input terminarz
+  granica: "{{ (now() - timedelta(days=6)).strftime('%Y-%m-%d') }}"
+
+condition:
+  - condition: time
+    weekday: !input dni_tygodnia
+
+action:
+  - domain: mobile_app
+    type: notify
+    device_id: !input telefon
+    title: "📊 Tydzień w szkole"
+    message: |-
+      {% set ns = namespace(oceny=[]) -%}
+      {% for przedmiot, lista in (state_attr(oceny, 'oceny_wg_przedmiotu') or {}).items() -%}
+      {% set nowe = [] -%}
+      {% for o in lista -%}
+      {% set d = o.data -%}
+      {% set iso = (d[6:10] ~ '-' ~ d[3:5] ~ '-' ~ d[0:2]) if d[2:3] == '.' else d[:10] -%}
+      {% if iso >= granica %}{% set _ = nowe.append(o.ocena) %}{% endif -%}
+      {% endfor -%}
+      {% if nowe %}{% set ns.oceny = ns.oceny + [przedmiot ~ ': ' ~ (nowe | join(', '))] %}{% endif -%}
+      {% endfor -%}
+      🎓 {{ ns.oceny | join('; ') if ns.oceny else 'brak nowych ocen' }}
+      🚫 Nieobecności: {{ (state_attr(nieobecnosci, 'lista') or []) | selectattr('data', 'ge', granica) | list | count }}
+      {% for s in state_attr(terminarz, 'sprawdziany_7_dni') or [] -%}
+      📝 {{ s.data }} {{ s.przedmiot }}
+      {% endfor -%}
+    data:
+      tag: librus_tydzien
+      group: librus

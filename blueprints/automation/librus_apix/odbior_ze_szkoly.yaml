@@ -1,0 +1,62 @@
+blueprint:
+  name: Librus – przypomnienie o odbiorze ze szkoły
+  description: >-
+    Powiadomienie na określony czas przed końcem ostatniej lekcji. Odwołane
+    lekcje nie liczą się. Działa też z planem zajęć przedszkola.
+  domain: automation
+  source_url: https://github.com/mkrzych/LibrusSynergiaHA/blob/main/blueprints/automation/librus_apix/odbior_ze_szkoly.yaml
+  homeassistant:
+    min_version: 2024.8.0
+  input:
+    telefon:
+      name: Telefon
+      description: Urządzenie z aplikacją Home Assistant, na które trafi powiadomienie.
+      selector:
+        device:
+          integration: mobile_app
+    plan_dzis:
+      name: Sensor „Plan lekcji dziś”
+      description: Np. sensor.librus_ola_plan_dzis.
+      selector:
+        entity:
+          integration: librus_apix
+          domain: sensor
+    wyprzedzenie:
+      name: Ile minut przed końcem
+      description: Czas na dojazd.
+      default: 30
+      selector:
+        number:
+          min: 0
+          max: 180
+          step: 1
+          mode: box
+
+mode: single
+
+trigger:
+  - platform: time_pattern
+    minutes: "/1"
+
+variables:
+  plan_dzis: !input plan_dzis
+  wyprzedzenie: !input wyprzedzenie
+  zakres: "{{ states(plan_dzis) }}"
+
+condition:
+  - condition: template
+    value_template: >-
+      {{ '–' in zakres and
+         (today_at(zakres.split('–')[1]) - timedelta(minutes=wyprzedzenie | int)).strftime('%H:%M')
+         == now().strftime('%H:%M') }}
+
+action:
+  - domain: mobile_app
+    type: notify
+    device_id: !input telefon
+    title: "🚗 Czas na odbiór"
+    message: |-
+      Lekcje kończą się o {{ zakres.split('–')[1] }}.
+    data:
+      tag: librus_odbior
+      group: librus

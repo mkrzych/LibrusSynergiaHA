@@ -1,0 +1,81 @@
+blueprint:
+  name: Librus – poranny komunikat z głośnika
+  description: >-
+    Rano czyta na głośniku dzisiejsze godziny i lekcje, sprawdziany oraz
+    szczęśliwy numerek. W dni wolne milczy. Wymaga skonfigurowanej syntezy mowy
+    (TTS) w Home Assistancie.
+  domain: automation
+  source_url: https://github.com/mkrzych/LibrusSynergiaHA/blob/main/blueprints/automation/librus_apix/poranny_komunikat.yaml
+  homeassistant:
+    min_version: 2024.8.0
+  input:
+    plan_dzis:
+      name: Sensor „Plan lekcji dziś”
+      description: Np. sensor.librus_ola_plan_dzis.
+      selector:
+        entity:
+          integration: librus_apix
+          domain: sensor
+    terminarz:
+      name: Sensor „Terminarz” (opcjonalnie)
+      description: Do odczytania dzisiejszych sprawdzianów.
+      default: ""
+      selector:
+        entity:
+          integration: librus_apix
+          domain: sensor
+    numerek:
+      name: Sensor „Szczęśliwy numerek” (opcjonalnie)
+      description: Np. sensor.szczesliwy_numerek.
+      default: ""
+      selector:
+        entity:
+          integration: librus_apix
+          domain: sensor
+    lektor:
+      name: Synteza mowy
+      selector:
+        entity:
+          domain: tts
+    glosnik:
+      name: Głośnik
+      selector:
+        entity:
+          domain: media_player
+    godzina:
+      name: Godzina
+      default: "07:00:00"
+      selector:
+        time:
+
+mode: single
+
+trigger:
+  - platform: time
+    at: !input godzina
+
+variables:
+  plan_dzis: !input plan_dzis
+  terminarz: !input terminarz
+  numerek: !input numerek
+  przedmioty: "{{ state_attr(plan_dzis, 'przedmioty') or [] }}"
+  sprawdziany: >-
+    {{ ((state_attr(terminarz, 'sprawdziany_7_dni') or []) if terminarz else [])
+       | selectattr('dni_do', 'equalto', 0) | map(attribute='przedmiot') | list }}
+
+condition:
+  - condition: template
+    value_template: "{{ '–' in states(plan_dzis) }}"
+
+action:
+  - action: tts.speak
+    target:
+      entity_id: !input lektor
+    data:
+      media_player_entity_id: !input glosnik
+      message: >-
+        {% set z = states(plan_dzis).split('–') %}
+        Dzień dobry. Dziś lekcje od {{ z[0] }} do {{ z[1] }}.
+        {% if przedmioty %}Przedmioty: {{ przedmioty | join(', ') }}.{% endif %}
+        {% if sprawdziany %}Uwaga, sprawdzian: {{ sprawdziany | join(', ') }}.{% endif %}
+        {% if numerek and states(numerek) not in ['unknown', 'unavailable'] %}Szczęśliwy numerek to {{ states(numerek) }}.{% endif %}

@@ -1,0 +1,85 @@
+blueprint:
+  name: Librus – szczęśliwy numerek dziecka
+  description: >-
+    Powiadomienie tylko wtedy, gdy szczęśliwy numerek jest numerem Twojego
+    dziecka w dzienniku.
+  domain: automation
+  source_url: https://github.com/mkrzych/LibrusSynergiaHA/blob/main/blueprints/automation/librus_apix/szczesliwy_numerek.yaml
+  homeassistant:
+    min_version: 2024.8.0
+  input:
+    telefon:
+      name: Telefon
+      description: Urządzenie z aplikacją Home Assistant, na które trafi powiadomienie.
+      selector:
+        device:
+          integration: mobile_app
+    numerek:
+      name: Sensor „Szczęśliwy numerek”
+      description: Np. sensor.szczesliwy_numerek.
+      selector:
+        entity:
+          integration: librus_apix
+          domain: sensor
+    uczen:
+      name: Sensor „Informacje o uczniu”
+      description: Z niego czytany jest numer dziecka w dzienniku.
+      selector:
+        entity:
+          integration: librus_apix
+          domain: sensor
+    godzina:
+      name: Godzina
+      default: "07:00:00"
+      selector:
+        time:
+    dni_tygodnia:
+      name: Dni tygodnia
+      default: [mon, tue, wed, thu, fri]
+      selector:
+        select:
+          multiple: true
+          mode: list
+          options:
+            - label: Poniedziałek
+              value: mon
+            - label: Wtorek
+              value: tue
+            - label: Środa
+              value: wed
+            - label: Czwartek
+              value: thu
+            - label: Piątek
+              value: fri
+            - label: Sobota
+              value: sat
+            - label: Niedziela
+              value: sun
+
+mode: single
+
+trigger:
+  - platform: time
+    at: !input godzina
+
+variables:
+  numerek: !input numerek
+  uczen: !input uczen
+
+condition:
+  - condition: time
+    weekday: !input dni_tygodnia
+  - condition: template
+    value_template: >-
+      {{ states(numerek) | int(-1) == state_attr(uczen, 'numer_w_klasie') | int(-2) }}
+
+action:
+  - domain: mobile_app
+    type: notify
+    device_id: !input telefon
+    title: "🍀 Szczęśliwy numerek!"
+    message: |-
+      Dziś numerek {{ states(numerek) }} – {{ states(uczen) }}.
+    data:
+      tag: librus_numerek
+      group: librus

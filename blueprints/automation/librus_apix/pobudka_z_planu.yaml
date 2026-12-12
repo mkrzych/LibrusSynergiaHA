@@ -1,0 +1,54 @@
+blueprint:
+  name: Librus – pobudka według planu lekcji
+  description: >-
+    Uruchamia wybrane akcje (światło, muzyka, rolety) na określony czas przed
+    pierwszą lekcją. Odwołane lekcje nie liczą się, więc po odwołaniu pierwszej
+    pobudka przesuwa się sama. W dni wolne nic nie robi. Dane z Librusa
+    odświeżają się co 2 godziny.
+  domain: automation
+  source_url: https://github.com/mkrzych/LibrusSynergiaHA/blob/main/blueprints/automation/librus_apix/pobudka_z_planu.yaml
+  homeassistant:
+    min_version: 2024.8.0
+  input:
+    plan_dzis:
+      name: Sensor „Plan lekcji dziś”
+      description: Np. sensor.librus_ola_plan_dzis.
+      selector:
+        entity:
+          integration: librus_apix
+          domain: sensor
+    wyprzedzenie:
+      name: Ile minut przed pierwszą lekcją
+      description: Pobudka, śniadanie i dojazd łącznie.
+      default: 75
+      selector:
+        number:
+          min: 5
+          max: 240
+          step: 1
+          mode: box
+    akcje:
+      name: Co zrobić
+      description: Np. włącz światło w pokoju dziecka.
+      selector:
+        action:
+
+mode: single
+
+trigger:
+  - platform: time_pattern
+    minutes: "/1"
+
+variables:
+  plan_dzis: !input plan_dzis
+  wyprzedzenie: !input wyprzedzenie
+  zakres: "{{ states(plan_dzis) }}"
+
+condition:
+  - condition: template
+    value_template: >-
+      {{ '–' in zakres and
+         (today_at(zakres.split('–')[0]) - timedelta(minutes=wyprzedzenie | int)).strftime('%H:%M')
+         == now().strftime('%H:%M') }}
+
+action: !input akcje

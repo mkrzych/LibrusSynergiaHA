@@ -1,0 +1,64 @@
+blueprint:
+  name: Librus – alert, gdy integracja przestała pobierać dane
+  description: >-
+    Powiadomienie, gdy od kilku godzin nie udało się pobrać ogłoszeń z Librusa
+    albo sensor jest niedostępny. Dane normalnie odświeżają się co 2 godziny.
+  domain: automation
+  source_url: https://github.com/mkrzych/LibrusSynergiaHA/blob/main/blueprints/automation/librus_apix/kontrola_synchronizacji.yaml
+  homeassistant:
+    min_version: 2024.8.0
+  input:
+    telefon:
+      name: Telefon
+      description: Urządzenie z aplikacją Home Assistant, na które trafi powiadomienie.
+      selector:
+        device:
+          integration: mobile_app
+    ogloszenia:
+      name: Sensor „Ogłoszenia”
+      description: Np. sensor.librus_ola_ogloszenia.
+      selector:
+        entity:
+          integration: librus_apix
+          domain: sensor
+    godziny:
+      name: Po ilu godzinach bez danych
+      description: Nie mniej niż 3.
+      default: 6
+      selector:
+        number:
+          min: 3
+          max: 72
+          step: 1
+          mode: box
+
+mode: single
+
+trigger_variables:
+  ogloszenia: !input ogloszenia
+  godziny: !input godziny
+
+trigger:
+  - platform: template
+    value_template: >-
+      {% set t = state_attr(ogloszenia, 'ostatnia_synchronizacja') %}
+      {{ t is not none and now() - as_datetime(t) > timedelta(hours=godziny | int) }}
+  - platform: state
+    entity_id: !input ogloszenia
+    to: unavailable
+    for:
+      hours: !input godziny
+
+variables:
+  godziny: !input godziny
+
+action:
+  - domain: mobile_app
+    type: notify
+    device_id: !input telefon
+    title: "🔌 Librus nie odpowiada"
+    message: |-
+      Brak nowych danych od ponad {{ godziny | int }} h. Sprawdź logi Home Assistanta.
+    data:
+      tag: librus_synchronizacja
+      group: librus

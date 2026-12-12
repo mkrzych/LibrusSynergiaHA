@@ -5,6 +5,7 @@ Nie wymagaja Home Assistanta - tylko pyyaml i jinja2. Blueprint jest wczytywany 
 powiadomienia renderowane ze StrictUndefined, wiec literowka w nazwie pola konczy sie bledem.
 """
 import re
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -61,15 +62,27 @@ def _szablon(tekst):
     return isinstance(tekst, str) and ("{{" in tekst or "{%" in tekst)
 
 
+TERAZ = datetime(2026, 10, 18, 7, 0)  # niedziela
+
+
 class Srodowisko:
-    def __init__(self, stany):
+    def __init__(self, stany, teraz=TERAZ):
         def state_attr(entity, atrybut):
             return stany.get(entity, {}).get(atrybut)
+
+        def states(entity):
+            return str(stany.get(entity, {}).get("state", "unknown"))
+
+        def today_at(tekst):
+            return datetime.combine(teraz.date(), datetime.strptime(tekst, "%H:%M").time())
 
         self.tekst = Environment(undefined=StrictUndefined)
         self.natywne = NativeEnvironment(undefined=StrictUndefined)
         for env in (self.tekst, self.natywne):
-            env.globals["state_attr"] = state_attr
+            env.globals.update(
+                state_attr=state_attr, states=states, today_at=today_at, timedelta=timedelta,
+                now=lambda: teraz, strptime=datetime.strptime, as_datetime=datetime.fromisoformat,
+            )
 
     def tresc(self, wartosc, ctx):
         if isinstance(wartosc, dict):
@@ -105,7 +118,7 @@ def _powiadomienie(akcje, env, ctx):
     return None
 
 
-def uruchom(plik, trigger, dane=None, wejscia=None, stany=None):
+def uruchom(plik, trigger, dane=None, wejscia=None, stany=None, teraz=TERAZ, akcja=False, dodatkowe=None):
     """Zwroc powiadomienie (dict) albo None, gdy warunki blueprintu je odrzucaja."""
     bp, _ = wczytaj(KATALOG / plik)
     domyslne = {
@@ -114,13 +127,15 @@ def uruchom(plik, trigger, dane=None, wejscia=None, stany=None):
     }
     wejscia_ost = {**domyslne, **(wejscia or {})}
     bp = podstaw(bp, wejscia_ost)
-    env = Srodowisko(stany or {})
-    ctx = {"trigger": {"id": trigger, "event": {"data": dane or {}}}}
+    env = Srodowisko(stany or {}, teraz)
+    ctx = {"trigger": {"id": trigger, "event": {"data": dane or {}}, **(dodatkowe or {})}}
     for nazwa, wartosc in bp.get("variables", {}).items():
         ctx[nazwa] = env.zmienna(wartosc, ctx)
     for warunek in bp.get("condition", []):
         if warunek.get("condition") == "template" and not _prawda(env.tresc(warunek["value_template"], ctx)):
             return None
+    if akcja:  # akcja inna niz powiadomienie (kalendarz, TTS)
+        return env.tresc(bp["action"][0], ctx)
     return _powiadomienie(bp["action"], env, ctx)
 
 
@@ -142,7 +157,11 @@ def test_struktura_blueprintu(plik):
         assert "selector" in definicja, nazwa
     assert set(uzyte) <= set(wejscia), f"!input bez definicji: {set(uzyte) - set(wejscia)}"
     assert set(wejscia) <= set(uzyte), f"nieuzyte wejscia: {set(wejscia) - set(uzyte)}"
-    assert "telefon" in wejscia
+    if plik.name not in BEZ_TELEFONU:
+        assert "telefon" in wejscia
+
+
+BEZ_TELEFONU = {"pobudka_z_planu.yaml", "poranny_komunikat.yaml", "terminarz_do_kalendarza.yaml"}
 
 
 def test_triggery_zdarzen_maja_galaz_w_choose():
@@ -443,3 +462,114 @@ def test_ogloszenia_tresc_i_tag_per_ogloszenie():
 def test_dluga_tresc_ogloszenia_jest_przycinana():
     dlugie = {**PAYLOADY["ogloszenie"], "tresc": "słowo " * 200}
     assert len(uruchom(PLIK_ZDARZEN, "ogloszenie", dlugie)["message"]) < 300
+
+
+# ---------------------------------------------------------------- pobudka, odbior, komunikat
+
+
+def _plan(zakres, **atrybuty):
+    return {PLAN_DZIS: {"state": zakres, **atrybuty}}
+
+
+def _o(godzina, minuta):
+    return datetime(2026, 10, 19, godzina, minuta)
+
+
+@pytest.mark.parametrize("teraz, dziala", [(_o(6, 45), True), (_o(6, 46), False), (_o(8, 0), False)])
+def test_pobudka_75_minut_przed_lekcjami(teraz, dziala):
+    bp, _ = wczytaj(KATALOG / "pobudka_z_planu.yaml")
+    env = Srodowisko(_plan("08:00–14:30"), teraz)
+    ctx = {"plan_dzis": PLAN_DZIS, "wyprzedzenie": 75, "zakres": "08:00–14:30"}
+    assert _prawda(env.tresc(bp["condition"][0]["value_template"], ctx)) is dziala
+
+
+@pytest.mark.parametrize("zakres", ["Wolne", "unknown", "unavailable"])
+def test_pobudka_i_odbior_milcza_bez_lekcji(zakres):
+    for plik in ("pobudka_z_planu.yaml", "odbior_ze_szkoly.yaml"):
+        bp, _ = wczytaj(KATALOG / plik)
+        ctx = {"plan_dzis": PLAN_DZIS, "wyprzedzenie": 30, "zakres": zakres}
+        assert not _prawda(Srodowisko({}).tresc(bp["condition"][0]["value_template"], ctx))
+
+
+def test_odbior_przed_koncem_lekcji():
+    kw = {"wejscia": {"plan_dzis": PLAN_DZIS}, "stany": _plan("08:00–14:30")}
+    assert uruchom("odbior_ze_szkoly.yaml", "t", teraz=_o(14, 0), **kw)["message"] == "Lekcje kończą się o 14:30."
+    assert uruchom("odbior_ze_szkoly.yaml", "t", teraz=_o(14, 1), **kw) is None
+
+
+def test_poranny_komunikat():
+    stany = {
+        **_plan("08:00–14:30", przedmioty=["Matematyka", "Polski"]),
+        TERMINARZ: {"sprawdziany_7_dni": [{"przedmiot": "Historia", "dni_do": 0}, {"przedmiot": "WF", "dni_do": 1}]},
+        "sensor.szczesliwy_numerek": {"state": 7},
+    }
+    wejscia = {"plan_dzis": PLAN_DZIS, "terminarz": TERMINARZ, "numerek": "sensor.szczesliwy_numerek",
+               "lektor": "tts.x", "glosnik": "media_player.x"}
+    tekst = uruchom("poranny_komunikat.yaml", "t", wejscia=wejscia, stany=stany, akcja=True)["data"]["message"]
+    for kawalek in ("od 08:00 do 14:30", "Matematyka, Polski", "sprawdzian: Historia.", "numerek to 7"):
+        assert kawalek in tekst
+    bez = {**wejscia, "terminarz": "", "numerek": ""}
+    tekst = uruchom("poranny_komunikat.yaml", "t", wejscia=bez, stany=stany, akcja=True)["data"]["message"]
+    assert "sprawdzian" not in tekst and "numerek" not in tekst
+
+
+# ---------------------------------------------------------------- numerek, progi, tydzien
+
+
+@pytest.mark.parametrize("numerek, numer, dziala", [(7, 7, True), ("7", "7", True), (8, 7, False), ("unknown", None, False)])
+def test_szczesliwy_numerek(numerek, numer, dziala):
+    stany = {"sensor.n": {"state": numerek}, "sensor.u": {"state": "Ola", "numer_w_klasie": numer}}
+    wynik = uruchom("szczesliwy_numerek.yaml", "t", wejscia={"numerek": "sensor.n", "uczen": "sensor.u"}, stany=stany)
+    assert (wynik is not None) is dziala
+
+
+@pytest.mark.parametrize("plik", ["spadek_sredniej.yaml", "niska_frekwencja.yaml"])
+def test_alert_progowy_pomija_powrot_z_niedostepnosci(plik):
+    def odpal(poprzedni):
+        return uruchom(plik, "t", wejscia={"sensory": ["sensor.x"]}, dodatkowe={
+            "entity_id": "sensor.x",
+            "from_state": None if poprzedni is None else {"state": poprzedni},
+            "to_state": {"state": "2.5", "name": "Srednia Matematyka"},
+        })
+
+    assert "Srednia Matematyka: 2.5" in odpal("3.2")["message"]
+    assert odpal("unavailable") is None and odpal(None) is None
+
+
+def test_podsumowanie_tygodnia():
+    stany = {
+        "sensor.oceny": {"oceny_wg_przedmiotu": {
+            "Matematyka": [{"ocena": "5", "data": "2026-10-16"}, {"ocena": "1", "data": "2026-10-01"}],
+            "Polski": [{"ocena": "4+", "data": "13.10.2026"}],
+        }},
+        "sensor.nb": {"lista": [{"data": "2026-10-15"}, {"data": "2026-09-30"}]},
+        TERMINARZ: {"sprawdziany_7_dni": [{"data": "2026-10-20", "przedmiot": "Fizyka"}]},
+    }
+    wejscia = {"oceny": "sensor.oceny", "nieobecnosci": "sensor.nb", "terminarz": TERMINARZ}
+    linie = uruchom("podsumowanie_tygodnia.yaml", "t", wejscia=wejscia, stany=stany)["message"].splitlines()
+    assert linie == ["🎓 Matematyka: 5; Polski: 4+", "🚫 Nieobecności: 1", "📝 2026-10-20 Fizyka"]
+
+
+# ---------------------------------------------------------------- kalendarz, synchronizacja
+
+
+def test_terminarz_do_kalendarza():
+    dane = {**PAYLOADY["zdarzenie"], "data": "2026-10-31"}
+    wejscia = {"kalendarz": "calendar.rodzina"}
+    wynik = uruchom("terminarz_do_kalendarza.yaml", "t", dane, wejscia, akcja=True)
+    assert wynik["data"]["summary"] == "Ola: Sprawdzian – Historia"
+    assert (wynik["data"]["start_date"], wynik["data"]["end_date"]) == ("2026-10-31", "2026-11-01")
+    zwykle = {**dane, "wazne": False}
+    assert uruchom("terminarz_do_kalendarza.yaml", "t", zwykle, {**wejscia, "tylko_wazne": True}, akcja=True) is None
+    assert uruchom("terminarz_do_kalendarza.yaml", "t", dane, {**wejscia, "dziecko": "Jan"}, akcja=True) is None
+
+
+@pytest.mark.parametrize("ostatnia, alarm", [
+    ("2026-10-18T06:00:00", False), ("2026-10-18T00:00:00", True), (None, False),
+])
+def test_kontrola_synchronizacji(ostatnia, alarm):
+    bp, _ = wczytaj(KATALOG / "kontrola_synchronizacji.yaml")
+    env = Srodowisko({"sensor.o": {"ostatnia_synchronizacja": ostatnia}})
+    ctx = {"ogloszenia": "sensor.o", "godziny": 6}
+    assert _prawda(env.tresc(bp["trigger"][0]["value_template"], ctx)) is alarm
+    assert "ponad 6 h" in uruchom("kontrola_synchronizacji.yaml", "t", wejscia={"ogloszenia": "sensor.o"})["message"]
