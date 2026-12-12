@@ -20,7 +20,7 @@ Integracja Home Assistant z dziennikiem **Librus Synergia**: oceny, średnie, fr
 | 📲 **Blueprinty** | gotowe powiadomienia na telefon importowane jednym kliknięciem: nowości w dzienniku, wieczorny plecak, przypomnienie przed sprawdzianem, zmiany w planie |
 | 🧒 **Trzy karty** | `librus-card` (dashboard dziecka), `librus-terminarz-card` i `librus-oceny-card` (oś czasu ocen i średnie ważone) instalują się razem z integracją |
 | 👧👦 **Wielu uczniów** | każde dziecko to osobny wpis integracji, a zdarzenia niosą imię ucznia i `entry_id` |
-| 🧸 **Przedszkole i zerówka** | konto bez modułu ocen działa: wiadomości, terminarz, ogłoszenia i reszta bez ocen. Gdy dziecko pójdzie do szkoły, oceny włączą się same |
+| 🧸 **Przedszkole i zerówka** | przedszkole w nowym panelu Librusa (eksperymentalnie): plan zajęć, ogłoszenia i wiadomości. Konto bez modułu ocen: wszystko poza ocenami. [Szczegóły](#-przedszkole-i-zerówka) |
 
 ## 📦 Instalacja
 
@@ -469,6 +469,8 @@ logger:
 
 **Błąd logowania.** Sprawdź login i hasło w przeglądarce. Po zmianach po stronie Librusa może być potrzebna nowsza wersja `librus-apix`. Integracja wymaga `>=1.5.2`.
 
+**Przedszkole: „Brak dostępu” przy dodawaniu konta.** Od 2.5.0 integracja sprawdza wtedy nowy panel Librusa (patrz [Przedszkole i zerówka](#-przedszkole-i-zerówka)). Konto zostaje rozpoznane, gdy dziecko ma plan zajęć albo przypisaną grupę, więc w wakacje może się to nie udać. Jeśli błąd zostaje, włącz log debug i dołącz go do zgłoszenia.
+
 **Przedszkole: nie ma ocen ani czujników przedmiotów.** To prawidłowe, konto przedszkolne nie ma w Librusie modułu ocen (patrz [Przedszkole i zerówka](#-przedszkole-i-zerówka)). W starszych wersjach takie konto kończyło się błędem „Nie udało się pobrać ocen i brak danych w cache”; od 2.3.0 integracja startuje bez ocen.
 
 **Nie widzę encji.** Szukaj po części nazwy w **Narzędzia deweloperskie → Stany**. Nazwy zależą od języka i danych w dzienniku.
@@ -497,6 +499,7 @@ W CI działają trzy workflowy: testy (`tests.yml`), `hassfest` oraz walidacja H
 ## 🛡️ Bezpieczeństwo i prywatność
 
 - Dane logowania trafiają do magazynu Home Assistant na Twoim serwerze i nigdzie poza Librus nie są wysyłane. Home Assistant nie szyfruje ich w konfiguracji, więc zabezpiecz kopie zapasowe i dostęp do `.storage`.
+- Dla konta przedszkolnego w nowym panelu w konfiguracji wpisu zapisywane są też ciasteczka sesji i identyfikator dziecka.
 - Biblioteka `librus-apix` korzysta z portalu Librus Synergia. Nie jest to oficjalne API, więc zmiany po stronie Librusa mogą chwilowo psuć integrację.
 - `visible: - user: <id dziecka>` w widoku dashboardu ukrywa tylko zakładkę i **nie jest kontrolą dostępu**. Konto dziecka z dostępem do HA może odczytać wszystkie encje (także wiadomości) przez narzędzia deweloperskie lub API. Nie umieszczaj wiadomości na dashboardzie dziecka, a jeśli to ważne, ogranicz uprawnienia jego konta.
 - Treść wiadomości nie jest pobierana, żeby nie oznaczać ich jako przeczytanych w Librusie.

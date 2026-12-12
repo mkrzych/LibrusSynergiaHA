@@ -5,7 +5,7 @@
  * Każda wartość z danych trafia do HTML wyłącznie przez esc().
  */
 
-export const CARD_VERSION = "2.4.0";
+export const CARD_VERSION = "2.5.0";
 
 export const WIDOKI = ["os", "przedmioty"];
 const DNI_TYG = ["Niedziela", "Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota"];

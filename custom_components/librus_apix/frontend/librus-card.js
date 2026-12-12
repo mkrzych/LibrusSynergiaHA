@@ -10,7 +10,7 @@
  * konfiguracja, odpowiedź usługi) trafia do HTML wyłącznie przez `esc()`.
  */
 
-export const CARD_VERSION = "2.4.0";
+export const CARD_VERSION = "2.5.0";
 
 const KLUCZ_UCZNIA = "librus-card:uczen";
 export const GODZINA_PRZELACZENIA = 12;
