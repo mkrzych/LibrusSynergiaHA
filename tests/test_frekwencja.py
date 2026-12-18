@@ -145,7 +145,7 @@ async def test_blad_pierwszego_pobrania_nie_ogasza_starych_nieobecnosci(hass, ev
     coordinator = LibrusDataUpdateCoordinator(hass, client)
 
     data = await coordinator._async_update_data()
-    assert data["frekwencja"] == {"procent": {}, "nieobecnosci": []}
+    assert data["frekwencja"] == {"procent": {}, "nieobecnosci": [], "spoznienia": []}
 
     await coordinator._async_update_data()  # seed przy pierwszym sukcesie
     await coordinator._async_update_data()
@@ -181,6 +181,12 @@ async def test_sensory(hass):
     assert attrs["usprawiedliwione"] == 1
     assert attrs["nieusprawiedliwione"] == 1
     assert attrs["lista"][0]["data"] == "2026-09-03"  # najnowsze pierwsze
+    # pola dla karty frekwencji
+    assert attrs["lista"][0]["temat"] == "Ułamki" and attrs["lista"][0]["semestr"] == 1
+    assert [w["data"] for w in attrs["spoznienia"]] == ["2026-09-04"]
+    assert attrs["frekwencja"] == {"semestr_1": 90.0, "semestr_2": 100.0, "calosc": 92.5}
+    assert "lista" in nieobecnosci._unrecorded_attributes
+    assert "spoznienia" in nieobecnosci._unrecorded_attributes
 
 
 async def test_klient_mapuje_wpisy_biblioteki():

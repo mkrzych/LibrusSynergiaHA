@@ -16,6 +16,10 @@ Integracja Home Assistant z dziennikiem **Librus Synergia**: oceny, średnie, fr
   <img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/oceny-przedmioty.png" width="270" alt="Karta librus-oceny-card: oceny według przedmiotów">
   <img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/terminarz-agenda.png" width="270" alt="Karta librus-terminarz-card: nadchodzące zdarzenia">
 </p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/frekwencja-kalendarz.png" width="270" alt="Karta librus-frekwencja-card: kalendarz nieobecności">
+  <img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/frekwencja-usprawiedliwienie.png" width="270" alt="Karta librus-frekwencja-card: tekst usprawiedliwienia dla wychowawcy">
+</p>
 <p align="center"><sub>Mockupy kart. Wszystkie dane (dzieci, nauczyciele, oceny, ogłoszenia) są zmyślone.</sub></p>
 
 ## 🗺️ Jak to działa
@@ -36,7 +40,7 @@ Integracja Home Assistant z dziennikiem **Librus Synergia**: oceny, średnie, fr
 | 📬 **Wiadomości** | nadawca, temat, data i załączniki; treść dopiero po kliknięciu w karcie (Librus oznacza wtedy wiadomość jako przeczytaną) |
 | 🔔 **Zdarzenia** | nowa ocena, wiadomość, nieobecność, uwaga lub pochwała, zadanie, wpis w terminarzu oraz nowe, zmienione i usunięte ogłoszenie, gotowe do automatyzacji |
 | 📲 **Blueprinty** | gotowe powiadomienia na telefon importowane jednym kliknięciem: nowości w dzienniku, wieczorny plecak, przypomnienie przed sprawdzianem, zmiany w planie |
-| 🧒 **Trzy karty** | `librus-card` (dashboard dziecka), `librus-terminarz-card` i `librus-oceny-card` (oś czasu ocen i średnie ważone) instalują się razem z integracją |
+| 🧒 **Cztery karty** | `librus-card` (dashboard dziecka), `librus-terminarz-card`, `librus-oceny-card` (oś czasu ocen i średnie ważone) i `librus-frekwencja-card` (kalendarz nieobecności i gotowy tekst usprawiedliwienia) instalują się razem z integracją |
 | 👧👦 **Wielu uczniów** | każde dziecko to osobny wpis integracji, a zdarzenia niosą imię ucznia i `entry_id` |
 | 🧸 **Przedszkole i zerówka** | przedszkole w nowym panelu Librusa (eksperymentalnie): plan zajęć, ogłoszenia i wiadomości. Konto bez modułu ocen: wszystko poza ocenami. [Szczegóły](#-przedszkole-i-zerówka) |
 
@@ -95,7 +99,7 @@ Dla kont szkolnych nic się nie zmienia: menu jest sprawdzane tylko wtedy, gdy p
 | `sensor.<przedmiot>` | lista ocen, np. „4, 3+, 5" | |
 | `sensor.srednia_<przedmiot>` | średnia z przedmiotu | wykres historii |
 | `sensor.frekwencja` | % frekwencji | atrybuty `semestr_1`, `semestr_2` |
-| `sensor.nieobecnosci` | liczba nieobecności | `usprawiedliwione`, `nieusprawiedliwione`, `lista` (ostatnie 30) |
+| `sensor.nieobecnosci` | liczba nieobecności | `usprawiedliwione`, `nieusprawiedliwione`, `lista` (do 200 wpisów z tematem i semestrem), `spoznienia`, `frekwencja` (procenty), `imie`; `lista` i `spoznienia` nie trafiają do historii (recorder) |
 | `sensor.uwagi_nauczycieli` | liczba wpisów | `pochwaly`, `uwagi`, `lista` (ostatnie 30, najnowsze pierwsze) |
 | `sensor.wiadomosci` | liczba nieprzeczytanych | lista wiadomości w atrybutach |
 | `sensor.terminarz` | liczba zdarzeń | atrybuty opisane w sekcji `librus-terminarz-card` |
@@ -147,6 +151,8 @@ lovelace:
     - url: /librus_apix_static/librus-terminarz-card.js
       type: module
     - url: /librus_apix_static/librus-oceny-card.js
+      type: module
+    - url: /librus_apix_static/librus-frekwencja-card.js
       type: module
 ```
 
@@ -365,9 +371,108 @@ Jedna karta pokazuje jednego ucznia. Dla kilkorga dzieci dodaj osobne karty z r�
 
 Karta czyta atrybut `oceny_wg_przedmiotu` sensora `sensor.oceny`: dla każdego przedmiotu listę ocen z polami `ocena`, `data`, `kategoria`, `nauczyciel`, `waga`, `liczy_sie`, `komentarz`, `poprawa` (lista poprawianych ocen: `ocena` i `kategoria`), `semestr`, `jest_nowa`. Integracja pobiera oceny bieżącego semestru.
 
+### `librus-frekwencja-card`
+
+Frekwencja i nieobecności w jednej karcie. U góry pierścień z procentem frekwencji (zielony, żółty albo czerwony według progów), liczniki dni nieusprawiedliwionych, usprawiedliwionych i spóźnień oraz przełącznik semestru. Pasek ostrzeżenia mówi, ile dni czeka na usprawiedliwienie. Trzy widoki:
+
+- **📅 Kalendarz**: miesiąc z kolorowymi kropkami (czerwona nieusprawiedliwiona, zielona usprawiedliwiona, żółta spóźnienie). Dotknięcie dnia pokazuje lekcje, przedmioty, nauczycieli i tematy.
+- **📋 Lista**: dni od najnowszego. Cały dzień nieobecności to jedna pozycja („Cały dzień, 7 lekcji”), dzień częściowy pokazuje lekcje zgrupowane po przedmiocie.
+- **📚 Przedmioty**: z którego przedmiotu jest najwięcej nieobecności, jako poziome paski.
+
+<table>
+<tr>
+<td valign="top" align="center"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/frekwencja-kalendarz.png" width="390" alt="Frekwencja, kalendarz"><br><sub><code>widok: kalendarz</code></sub></td>
+<td valign="top" align="center"><img src="https://raw.githubusercontent.com/mkrzych/LibrusSynergiaHA/main/docs/img/frekwencja-usprawiedliwienie.png" width="390" alt="Frekwencja, usprawiedliwienie dla wychowawcy"><br><sub>generator usprawiedliwienia (pod widokami)</sub></td>
+</tr>
+</table>
+
+**✉️ Usprawiedliwienie dla wychowawcy.** Pod widokami karta składa gotowy e-mail z nieusprawiedliwionych dni i daje dwa przyciski: kopiuj treść i kopiuj temat. Tekst jest neutralny płciowo i nie zwraca się do nikogo z imienia:
+
+> Dzień dobry,
+>
+> uprzejmie proszę o usprawiedliwienie nieobecności mojego dziecka (Ola) w dniach od 08.12.2026 do 14.12.2026 oraz 16.12.2026 (lekcje 3–5). Przyczyną nieobecności była choroba.
+>
+> Z poważaniem
+> [imię i nazwisko rodzica]
+
+Jeden e-mail obsługuje dowolny zestaw dni:
+
+- Dni następujące po sobie łączą się w zakres „od … do …”, a **weekend nie przerywa serii** (piątek i poniedziałek są sąsiednie).
+- Rozrzucone dni lub kilka serii łączy słowo „oraz”. Dni zaznaczone są domyślnie wszystkie, możesz odznaczyć niepotrzebne.
+- Pojedynczy dzień z kilkoma lekcjami dostaje dopisek „(lekcje 3–5)”. Dzień z co najmniej 6 lekcjami nieobecności liczy się jako cały.
+- Przyczynę wybierasz chipem: choroba, wizyta lekarska, sprawy rodzinne albo bez przyczyny.
+- Karta nie zna ferii ani dni wolnych od zajęć. Jeśli taki dzień wypadnie w środku choroby, seria rozpadnie się na dwa zakresy, które i tak trafią do jednego e-maila.
+- Gdy schowek jest zablokowany (np. strona po http w aplikacji mobilnej), zaznacz tekst w polu i skopiuj go ręcznie: pole jest zawsze widoczne.
+
+```yaml
+type: custom:librus-frekwencja-card
+entity: sensor.nieobecnosci   # puste = wykryj automatycznie
+# entities: [sensor.nieobecnosci, sensor.nieobecnosci_2]   # kilkoro dzieci: przełącznik z imionami
+tytul: Frekwencja             # puste = „Frekwencja: imię”
+widok: kalendarz              # widok startowy: kalendarz | lista | przedmioty
+prog_dobry: 90                # od tego procenta pierścień jest zielony
+prog_ostrzezenie: 80          # od tego żółty, poniżej czerwony
+usprawiedliwienie: true       # false ukrywa generator tekstu
+przyczyna: choroba            # domyślna: choroba | lekarz | rodzina | brak
+podpis: "Anna Nowak"          # puste = „[imię i nazwisko rodzica]” do uzupełnienia
+# szablon: "Dzień dobry,\n\nproszę o usprawiedliwienie{dziecko} {dni}.{przyczyna}\n\n{podpis}"
+```
+
+#### Dodanie karty do dashboardu
+
+Karta instaluje się razem z integracją, więc po aktualizacji wystarczy odświeżyć stronę (Ctrl+Shift+R).
+
+**Z poziomu interfejsu:** otwórz dashboard, wybierz ⋮ → *Edytuj dashboard* → *Dodaj kartę* i wyszukaj **„Librus – frekwencja”**. Edytor wizualny pozwala ustawić widok startowy, progi kolorów, domyślną przyczynę i podpis. Pole `entity` możesz zostawić puste: karta sama znajdzie sensor Nieobecności.
+
+**Z poziomu YAML** (edytor surowej konfiguracji dashboardu albo ręczne dodanie karty):
+
+```yaml
+type: custom:librus-frekwencja-card
+entity: sensor.nieobecnosci
+```
+
+Pełna zakładka dashboardu w trybie *Panel* (jedna karta na cały ekran, najwygodniejsza na telefonie):
+
+```yaml
+views:
+  - title: Frekwencja
+    path: frekwencja
+    icon: mdi:calendar-check
+    type: panel
+    cards:
+      - type: custom:librus-frekwencja-card
+        entity: sensor.nieobecnosci
+        podpis: "Anna Nowak"
+```
+
+Kilkoro dzieci w jednej karcie (przełącznik z imionami; każdy login to osobny wpis integracji, więc osobny sensor):
+
+```yaml
+type: custom:librus-frekwencja-card
+entities:
+  - sensor.nieobecnosci
+  - sensor.nieobecnosci_2
+podpis: "Anna Nowak"
+```
+
+Albo osobne karty obok siebie, każda z innym `entity`:
+
+```yaml
+type: horizontal-stack
+cards:
+  - type: custom:librus-frekwencja-card
+    entity: sensor.nieobecnosci
+  - type: custom:librus-frekwencja-card
+    entity: sensor.nieobecnosci_2
+```
+
+Dokładną nazwę sensora znajdziesz w *Narzędzia deweloperskie → Stany* (szukaj `nieobecnosci`). Jeśli karta pokazuje „Nie znaleziono sensora Nieobecności”, wpisz `entity` ręcznie.
+
+Własny `szablon` może używać znaczników `{dziecko}`, `{dni}` (razem z „w dniu” albo „w dniach”), `{przyczyna}` i `{podpis}`. Karta czyta atrybuty `sensor.nieobecnosci` (`lista`, `spoznienia`, `frekwencja`, `imie`), więc nie potrzebuje osobnej encji. Konta przedszkolne nie mają frekwencji i nie mają tego sensora, więc karta pokaże tam komunikat o braku encji.
+
 ### Podgląd bez Home Assistanta
 
-W katalogu repozytorium uruchom `python3 -m http.server` i otwórz `/custom_components/librus_apix/frontend/demo.html`, `demo-terminarz.html` lub `demo-oceny.html` (dane w demach są zmyślone).
+W katalogu repozytorium uruchom `python3 -m http.server` i otwórz `/custom_components/librus_apix/frontend/demo.html`, `demo-terminarz.html`, `demo-oceny.html` lub `demo-frekwencja.html` (dane w demach są zmyślone).
 
 ### Prostsze karty z wbudowanych elementów
 

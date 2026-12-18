@@ -537,6 +537,111 @@ def oceny_przedmioty():
     return c.svg("librus-oceny-card, przedmioty (dane zmyślone)")
 
 
+# ====================================================================== frekwencja
+def frekwencja_top(c, active, banner=True):
+    import math
+    c.text(c.X, c.y + 18, "Frekwencja: Ola", 20, TXT, 500)
+    c.y += 32
+    cx, cy, r = c.X + 40, c.y + 40, 33
+    obwod = 2 * math.pi * r
+    c.o.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="#e8e8e8" stroke-width="8"/>')
+    c.o.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{GREEN}" stroke-width="8" stroke-linecap="round" '
+               f'stroke-dasharray="{obwod*.912:.1f} {obwod:.1f}" transform="rotate(-90 {cx} {cy})"/>')
+    c.text(cx, cy + 6, "91,2%", 16, TXT, 600, "middle")
+    bw = (c.CW - 92 - 16) / 3
+    for i, (n, l1, l2, col) in enumerate((("6", "dni nieuspraw.", "", RED), ("3", "dni uspraw.", "", GREEN), ("1", "spóźnienie", "", ORANGE))):
+        x = c.X + 92 + i * (bw + 8)
+        c.rect(x, c.y + 8, bw, 64, "#f0f0f0", 8)
+        c.text(x + 12, c.y + 38, n, 24, col, 600)
+        c.text(x + 12, c.y + 58, l1, 11.5, SUB)
+    c.y += 90
+    x = c.X
+    for label, on in (("Rok", True), ("Sem. 1", False), ("Sem. 2", False)):
+        x += c.chip(x, c.y, label, on=on, size=12, h=26) + 6
+    c.y += 38
+    if banner:
+        c.banner([[("⚠️ 6 dni czeka na usprawiedliwienie. Tekst do wysłania jest na dole karty.", TXT, 400)]], RED, 12.5)
+    c.rect(c.X, c.y, c.CW, 42, "#e8e8e8", 21)
+    third = (c.CW - 8) / 3
+    for i, label in enumerate(("📅 Kalendarz", "📋 Lista", "📚 Przedmioty")):
+        x = c.X + 4 + i * third
+        if i == active:
+            c.rect(x, c.y + 4, third, 34, BLUE, 17)
+        c.text(x + third / 2, c.y + 26, label, 13, "#fff" if i == active else TXT, 600, "middle")
+    c.y += 54
+
+
+def frekwencja_kalendarz():
+    c = Card()
+    frekwencja_top(c, 0)
+    c.text(c.X + c.CW / 2, c.y + 14, "grudzień 2026", 14, TXT, 600, "middle")
+    for cx_ in (c.X + c.CW / 2 - 100, c.X + c.CW / 2 + 100):
+        c.o.append(f'<circle cx="{cx_}" cy="{c.y+9}" r="14" fill="none" stroke="{LINE}"/>')
+    c.text(c.X + c.CW / 2 - 100, c.y + 14, "‹", 15, TXT, 400, "middle")
+    c.text(c.X + c.CW / 2 + 100, c.y + 14, "›", 15, TXT, 400, "middle")
+    c.y += 32
+    cw = c.CW / 7
+    for i, d in enumerate(("Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd")):
+        c.text(c.X + cw * i + cw / 2, c.y + 10, d, 11, "#9e9e9e", 400, "middle")
+    c.y += 18
+    marks = {2: GREEN, 4: ORANGE, 8: RED, 9: RED, 10: RED, 11: RED, 14: RED, 16: RED}
+    for dzien in range(1, 32):
+        pos = dzien + 0                       # 1 grudnia 2026 to wtorek (indeks 1)
+        col, row = (pos) % 7, (pos) // 7
+        x, y = c.X + col * cw, c.y + row * 44
+        if dzien in marks:
+            c.rect(x + 3, y, cw - 6, 40, "#f0f0f0", 8)
+            c.o.append(f'<circle cx="{x+cw/2}" cy="{y+30}" r="4" fill="{marks[dzien]}"/>')
+        if dzien == 18:
+            c.rect(x + 3, y, cw - 6, 40, "none", 8, "#bdbdbd")
+        c.text(x + cw / 2, y + 20, str(dzien), 13, TXT if dzien in marks else "#757575", 500 if dzien in marks else 400, "middle")
+    c.y += 44 * 5 + 6
+    x = c.X
+    for col, label in ((RED, "nieusprawiedliwiona"), (GREEN, "usprawiedliwiona"), (ORANGE, "spóźnienie")):
+        c.o.append(f'<circle cx="{x+4}" cy="{c.y+6}" r="4" fill="{col}"/>')
+        c.text(x + 13, c.y + 10, label, 11.5, SUB)
+        x += 28 + tw(label, 11.5)
+    c.y += 20
+    return c.svg("librus-frekwencja-card, kalendarz (dane zmyślone)")
+
+
+def frekwencja_usprawiedliwienie():
+    c = Card()
+    c.text(c.X, c.y + 18, "✉️ Usprawiedliwienie dla wychowawcy", 16, TXT, 600)
+    c.y += 34
+    c.text(c.X, c.y + 10, "Dni do usprawiedliwienia (zaznaczone wszystkie, odznacz niepotrzebne)", 11.5, SUB)
+    c.y += 20
+    x = c.X
+    for label in ("08.12", "09.12", "10.12", "11.12", "14.12", "16.12 (część)"):
+        x += c.chip(x, c.y, label, on=True, size=12, h=26) + 6
+    c.y += 38
+    c.text(c.X, c.y + 10, "Przyczyna", 11.5, SUB)
+    c.y += 20
+    x = c.X
+    for label, on in (("Choroba", True), ("Wizyta lekarska", False), ("Sprawy rodzinne", False), ("Bez przyczyny", False)):
+        x += c.chip(x, c.y, label, on=on, size=12, h=26) + 6
+    c.y += 38
+    c.spans(c.X, c.y + 10, [("Temat: ", SUB, 400), ("Usprawiedliwienie nieobecności – Ola, 08.12–16.12.2026", TXT, 400)], 11.5)
+    c.y += 20
+    lines = ["Dzień dobry,", "",
+             "uprzejmie proszę o usprawiedliwienie nieobecności",
+             "mojego dziecka (Ola) w dniach od 08.12.2026 do",
+             "14.12.2026 oraz 16.12.2026 (lekcje 3–5). Przyczyną",
+             "nieobecności była choroba.", "",
+             "Z poważaniem", "[imię i nazwisko rodzica]"]
+    h = 24 + 21 * len(lines)
+    c.rect(c.X, c.y, c.CW, h, "#f0f0f0", 8, "#d6d6d6")
+    for i, t in enumerate(lines):
+        c.text(c.X + 14, c.y + 28 + 21 * i, t, 13.5, TXT)
+    c.y += h + 12
+    c.rect(c.X, c.y, 134, 36, BLUE, 8)
+    c.text(c.X + 67, c.y + 23, "📋 Kopiuj treść", 13, "#fff", 500, "middle")
+    c.rect(c.X + 144, c.y, 128, 36, "#fff", 8, "#d0d0d0")
+    c.text(c.X + 208, c.y + 23, "📋 Kopiuj temat", 13, TXT, 500, "middle")
+    c.y += 44
+    return c.svg("librus-frekwencja-card, usprawiedliwienie dla wychowawcy (dane zmyślone)")
+
+
 # ====================================================================== wbudowane karty i powiadomienia
 def proste_karty():
     c = Card()
@@ -646,6 +751,7 @@ DIAGRAMS = {
     "karta-zadania": karta_zadania, "karta-plecak": karta_plecak, "karta-ogloszenia": karta_ogloszenia,
     "terminarz-agenda": terminarz_agenda, "terminarz-miesiac": terminarz_miesiac,
     "oceny-os": oceny_os, "oceny-przedmioty": oceny_przedmioty,
+    "frekwencja-kalendarz": frekwencja_kalendarz, "frekwencja-usprawiedliwienie": frekwencja_usprawiedliwienie,
     "proste-karty": proste_karty, "powiadomienia": powiadomienia,
 }
 

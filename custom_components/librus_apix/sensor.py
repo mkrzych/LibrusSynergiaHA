@@ -188,6 +188,8 @@ OGLOSZENIA_W_ATRYBUTACH = 5
 # Symbole z dziennika: nb = nieobecnosc, u = nieobecnosc usprawiedliwiona
 SYMBOLE_NIEOBECNOSCI = {"nb", "u"}
 SYMBOL_USPRAWIEDLIWIONA = "u"
+# Spoznienie (nie jest nieobecnoscia: nie wywoluje zdarzenia i nie liczy sie do sensora)
+SYMBOL_SPOZNIENIE = "sp"
 
 
 def _na_tekst(*czesci: Any) -> str:
@@ -860,7 +862,7 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
             prev = (self.data or {}).get("frekwencja")
             if prev:
                 return prev
-            return {"procent": {}, "nieobecnosci": []}
+            return {"procent": {}, "nieobecnosci": [], "spoznienia": []}
         nieobecnosci = [
             {
                 **wpis,
@@ -873,9 +875,16 @@ class LibrusDataUpdateCoordinator(DataUpdateCoordinator):
         nieobecnosci.sort(
             key=lambda w: (w["data"], w["numer_lekcji"]), reverse=True
         )
+        spoznienia = [
+            dict(wpis)
+            for wpis in attendance_raw["wpisy"]
+            if wpis["symbol"] == SYMBOL_SPOZNIENIE
+        ]
+        spoznienia.sort(key=lambda w: (w["data"], w["numer_lekcji"]), reverse=True)
         return {
             "procent": attendance_raw["frekwencja"],
             "nieobecnosci": nieobecnosci,
+            "spoznienia": spoznienia,
         }
 
     def _fire_absence_events(
@@ -1685,7 +1694,10 @@ class LibrusFrekwencjaSensor(CoordinatorEntity, SensorEntity):
 class LibrusNieobecnosciSensor(CoordinatorEntity, SensorEntity):
     """Czujnik liczby nieobecnosci."""
 
-    MAX_LISTA = 30
+    # Karta frekwencji potrzebuje calego roku (kalendarz, usprawiedliwienia), wiec lista jest dluga;
+    # nie trafia do bazy recordera (limit 16 KB na atrybuty).
+    MAX_LISTA = 200
+    _unrecorded_attributes = frozenset({"lista", "spoznienia"})
 
     def __init__(self, coordinator: LibrusDataUpdateCoordinator, config_entry: ConfigEntry) -> None:
         """Inicjalizacja."""
@@ -1704,6 +1716,9 @@ class LibrusNieobecnosciSensor(CoordinatorEntity, SensorEntity):
     def _nieobecnosci(self) -> List[Dict]:
         return ((self.coordinator.data or {}).get("frekwencja") or {}).get("nieobecnosci", [])
 
+    def _spoznienia(self) -> List[Dict]:
+        return ((self.coordinator.data or {}).get("frekwencja") or {}).get("spoznienia", [])
+
     @property
     def native_value(self) -> int:
         """Liczba nieobecnosci (usprawiedliwionych i nie)."""
@@ -1714,6 +1729,10 @@ class LibrusNieobecnosciSensor(CoordinatorEntity, SensorEntity):
         """Podzial wg usprawiedliwienia i lista ostatnich nieobecnosci."""
         lista = self._nieobecnosci()
         usprawiedliwione = sum(1 for w in lista if w["usprawiedliwiona"])
+        data = self.coordinator.data or {}
+        info = data.get("student_info")
+        pelne = (getattr(info, "name", "") or "").strip()
+        procent = (data.get("frekwencja") or {}).get("procent") or {}
         return {
             "usprawiedliwione": usprawiedliwione,
             "nieusprawiedliwione": len(lista) - usprawiedliwione,
@@ -1725,9 +1744,29 @@ class LibrusNieobecnosciSensor(CoordinatorEntity, SensorEntity):
                     "typ": w["typ"],
                     "usprawiedliwiona": w["usprawiedliwiona"],
                     "nauczyciel": w["nauczyciel"],
+                    "temat": w.get("temat", ""),
+                    "semestr": w.get("semestr"),
                 }
                 for w in lista[: self.MAX_LISTA]
             ],
+            "spoznienia": [
+                {
+                    "data": w["data"],
+                    "przedmiot": w["przedmiot"],
+                    "numer_lekcji": w["numer_lekcji"],
+                    "nauczyciel": w["nauczyciel"],
+                    "temat": w.get("temat", ""),
+                    "semestr": w.get("semestr"),
+                }
+                for w in self._spoznienia()[: self.MAX_LISTA]
+            ],
+            "frekwencja": {
+                "semestr_1": procent.get("semestr_1"),
+                "semestr_2": procent.get("semestr_2"),
+                "calosc": procent.get("calosc"),
+            },
+            "imie": pelne.split()[0] if pelne else "",
+            "wersja_integracji": VERSION,
         }
 
 

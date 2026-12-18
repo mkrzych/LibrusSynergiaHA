@@ -16,7 +16,8 @@ URL_BASE = "/librus_apix_static"
 CARD_FILE = "librus-card.js"
 TERMINARZ_CARD_FILE = "librus-terminarz-card.js"
 OCENY_CARD_FILE = "librus-oceny-card.js"
-KARTY = (CARD_FILE, TERMINARZ_CARD_FILE, OCENY_CARD_FILE)
+FREKWENCJA_CARD_FILE = "librus-frekwencja-card.js"
+KARTY = (CARD_FILE, TERMINARZ_CARD_FILE, OCENY_CARD_FILE, FREKWENCJA_CARD_FILE)
 CARD_URL = f"{URL_BASE}/{CARD_FILE}"
 _REGISTERED_KEY = "_frontend_registered"
 
