@@ -24,7 +24,7 @@ function model(wgPrzedmiotu, ui = {}, cfg = {}) {
 }
 
 test("CARD_VERSION", () => {
-  assert.equal(M.CARD_VERSION, "2.8.0");
+  assert.equal(M.CARD_VERSION, "2.8.1");
   assert.equal(M.czyInnaWersja(M.CARD_VERSION), false);
   assert.equal(M.czyInnaWersja("2.1.1"), true);
   assert.equal(M.czyInnaWersja(null), false);
@@ -224,12 +224,6 @@ test("poprawa: escapowanie danych z Librusa", () => {
   m.ui.rozwiniete.add(m.oceny[0].id);
   assert.doesNotMatch(M.budujHtml(m), /<img/);
   assert.doesNotMatch(M.budujHtml({ ...m, ui: { ...m.ui, tryb: "os" } }), /<img/);
-});
-
-test("selektorAkcji odtwarza przycisk po przerysowaniu", () => {
-  assert.equal(M.selektorAkcji({ akcja: "rozwin", id: "Język polski|3" }), '[data-akcja="rozwin"][data-id="Język polski|3"]');
-  assert.equal(M.selektorAkcji({ akcja: "otworz", p: 'a"b\\c' }), '[data-akcja="otworz"][data-p="a\\"b\\\\c"]');
-  assert.equal(M.selektorAkcji({ akcja: "wiecej" }), '[data-akcja="wiecej"]');
 });
 
 test("pusty widok: konto bez modułu ocen (przedszkole) ma własny komunikat", () => {

@@ -1,11 +1,22 @@
 /*
  * librus-oceny-card - karta Lovelace z ocenami Librus Synergia.
  * Dwa tryby: oś czasu (oceny po dniach, od najnowszej) i przedmioty (średnia ważona, trend, wykres).
- * Samowystarczalny moduł (bez importów), czyta atrybut `oceny_wg_przedmiotu` sensora Oceny z integracji librus_apix.
+ * Moduł z jednym importem pomocniczym (librus-dom.js), czyta atrybut `oceny_wg_przedmiotu` sensora Oceny z integracji librus_apix.
  * Każda wartość z danych trafia do HTML wyłącznie przez esc().
  */
 
-export const CARD_VERSION = "2.8.0";
+export const CARD_VERSION = "2.8.1";
+
+// Aktualizacja DOM w miejscu (bez innerHTML), żeby klik nie przewijał widoku na górę. Gdy moduł się nie wczyta,
+// karta działa jak dawniej (pełne przerysowanie).
+let wstawHtml = (korzen, html) => {
+  korzen.innerHTML = html;
+};
+try {
+  ({ wstawHtml } = await import(new URL(`./librus-dom.js?v=${CARD_VERSION}`, import.meta.url).href));
+} catch (_) {
+  // zostaje awaryjne innerHTML
+}
 
 export const WIDOKI = ["os", "przedmioty"];
 const DNI_TYG = ["Niedziela", "Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota"];
@@ -755,30 +766,6 @@ button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline
 
 // ---------- element karty ----------
 
-/** Selektor CSS przycisku po atrybutach data-* (ten sam przycisk po przerysowaniu). */
-export function selektorAkcji(dataset) {
-  const cudzyslow = (v) => `"${String(v).replace(/["\\]/g, "\\$&")}"`;
-  return ["akcja", "id", "p", "t"]
-    .filter((k) => dataset?.[k] !== undefined)
-    .map((k) => `[data-${k}=${cudzyslow(dataset[k])}]`)
-    .join("");
-}
-
-/** Najbliższy przodek z własnym paskiem przewijania, także przez granice shadow DOM. */
-function przewijanyPrzodek(el) {
-  let n = el;
-  while (n) {
-    n = n.parentNode || n.host || null;
-    if (!n || n.nodeType !== 1) continue;
-    const styl = getComputedStyle(n);
-    if (/(auto|scroll)/.test(styl.overflowY) && n.scrollHeight > n.clientHeight) return n;
-  }
-  const doc = el.ownerDocument;
-  return doc?.scrollingElement && doc.scrollingElement.scrollHeight > doc.scrollingElement.clientHeight
-    ? doc.scrollingElement
-    : null;
-}
-
 const Baza = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
 
 export class LibrusOcenyCard extends Baza {
@@ -841,7 +828,6 @@ export class LibrusOcenyCard extends Baza {
   _obsluzKlik(e) {
     const el = e.target?.closest?.("[data-akcja]");
     if (!el) return;
-    const kotwica = { selektor: selektorAkcji(el.dataset), gora: el.getBoundingClientRect?.().top ?? null };
     const ui = this._ui;
     const { id, p, t } = el.dataset;
     const przelacz = (zbior, k) => (zbior.has(k) ? zbior.delete(k) : zbior.add(k));
@@ -869,30 +855,8 @@ export class LibrusOcenyCard extends Baza {
         return;
     }
     this._render();
-    this._przywrocPozycje(kotwica);
   }
 
-  /**
-   * Po przerysowaniu (innerHTML) przeglądarka gubi fokus i potrafi przeskoczyć na górę widoku.
-   * Oddajemy fokus temu samemu przyciskowi (bez przewijania) i korygujemy przewinięcie tak,
-   * żeby dotknięty element został w tym samym miejscu ekranu.
-   */
-  _przywrocPozycje(kotwica) {
-    if (!kotwica?.selektor || !this.shadowRoot?.querySelector) return;
-    const el = this.shadowRoot.querySelector(kotwica.selektor);
-    if (!el) return;
-    try {
-      el.focus?.({ preventScroll: true });
-    } catch (_) {
-      // starsze przeglądarki bez preventScroll
-    }
-    if (kotwica.gora === null) return;
-    const roznica = el.getBoundingClientRect().top - kotwica.gora;
-    if (Math.abs(roznica) < 1) return;
-    const przewijany = przewijanyPrzodek(this);
-    if (przewijany) przewijany.scrollTop += roznica;
-    else globalThis.scrollBy?.(0, roznica);
-  }
 
   _model() {
     const cfg = this._cfg;
@@ -921,7 +885,7 @@ export class LibrusOcenyCard extends Baza {
   _render() {
     if (!this._cfg || !this.shadowRoot) return;
     const przewiniecie = this.shadowRoot.querySelector(".chipsy")?.scrollLeft || 0;
-    this.shadowRoot.innerHTML = `<style>${CSS}</style>${budujHtml(this._model())}`;
+    wstawHtml(this.shadowRoot, `<style>${CSS}</style>${budujHtml(this._model())}`);
     const chipsy = this.shadowRoot.querySelector(".chipsy");
     if (chipsy) chipsy.scrollLeft = przewiniecie;
   }

@@ -1,10 +1,21 @@
 /*
  * librus-terminarz-card - karta Lovelace z terminarzem Librus Synergia.
- * Samowystarczalny moduł (bez importów), czyta atrybuty sensora Terminarz z integracji librus_apix.
+ * Moduł z jednym importem pomocniczym (librus-dom.js), czyta atrybuty sensora Terminarz z integracji librus_apix.
  * Każda wartość z danych trafia do HTML wyłącznie przez esc().
  */
 
-export const CARD_VERSION = "2.8.0";
+export const CARD_VERSION = "2.8.1";
+
+// Aktualizacja DOM w miejscu (bez innerHTML), żeby klik nie przewijał widoku na górę. Gdy moduł się nie wczyta,
+// karta działa jak dawniej (pełne przerysowanie).
+let wstawHtml = (korzen, html) => {
+  korzen.innerHTML = html;
+};
+try {
+  ({ wstawHtml } = await import(new URL(`./librus-dom.js?v=${CARD_VERSION}`, import.meta.url).href));
+} catch (_) {
+  // zostaje awaryjne innerHTML
+}
 
 const DNI = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"];
 const SKROTY_DNI = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
@@ -725,7 +736,7 @@ export class LibrusTerminarzCard extends Baza {
 
   _render() {
     if (!this._cfg || !this.shadowRoot) return;
-    this.shadowRoot.innerHTML = `<style>${CSS}</style>${budujHtml(this._model())}`;
+    wstawHtml(this.shadowRoot, `<style>${CSS}</style>${budujHtml(this._model())}`);
   }
 }
 

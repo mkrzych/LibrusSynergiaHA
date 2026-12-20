@@ -2,11 +2,22 @@
  * librus-frekwencja-card - karta Lovelace z frekwencją i nieobecnościami z Librus Synergia.
  * Pierścień z procentem, liczniki, trzy widoki (kalendarz, lista, przedmioty) i generator tekstu
  * usprawiedliwienia dla wychowawcy (jeden e-mail na dowolny zestaw dni, także wielodniowych).
- * Samowystarczalny moduł (bez importów), czyta atrybuty sensora Nieobecności z integracji librus_apix.
+ * Moduł z jednym importem pomocniczym (librus-dom.js), czyta atrybuty sensora Nieobecności z integracji librus_apix.
  * Każda wartość z danych trafia do HTML wyłącznie przez esc().
  */
 
-export const CARD_VERSION = "2.8.0";
+export const CARD_VERSION = "2.8.1";
+
+// Aktualizacja DOM w miejscu (bez innerHTML), żeby klik nie przewijał widoku na górę. Gdy moduł się nie wczyta,
+// karta działa jak dawniej (pełne przerysowanie).
+let wstawHtml = (korzen, html) => {
+  korzen.innerHTML = html;
+};
+try {
+  ({ wstawHtml } = await import(new URL(`./librus-dom.js?v=${CARD_VERSION}`, import.meta.url).href));
+} catch (_) {
+  // zostaje awaryjne innerHTML
+}
 
 export const WIDOKI = ["kalendarz", "lista", "przedmioty"];
 export const PRZYCZYNY = {
@@ -689,7 +700,6 @@ export class LibrusFrekwencjaCard extends Baza {
     if (!el) return;
     const ui = this._ui;
     const { id, p, t } = el.dataset;
-    const kotwica = { selektor: selektorAkcji(el.dataset), gora: el.getBoundingClientRect?.().top ?? null };
     switch (el.dataset.akcja) {
       case "tryb":
         ui.tryb = t;
@@ -730,7 +740,6 @@ export class LibrusFrekwencjaCard extends Baza {
         return;
     }
     this._render();
-    this._przywrocPozycje(kotwica);
   }
 
   async _kopiuj(co) {
@@ -767,22 +776,6 @@ export class LibrusFrekwencjaCard extends Baza {
     }, 2000);
   }
 
-  _przywrocPozycje(kotwica) {
-    if (!kotwica?.selektor || !this.shadowRoot?.querySelector) return;
-    const el = this.shadowRoot.querySelector(kotwica.selektor);
-    if (!el) return;
-    try {
-      el.focus?.({ preventScroll: true });
-    } catch (_) {
-      // starsze przeglądarki bez preventScroll
-    }
-    if (kotwica.gora === null) return;
-    const roznica = el.getBoundingClientRect().top - kotwica.gora;
-    if (Math.abs(roznica) < 1) return;
-    const przewijany = przewijanyPrzodek(this);
-    if (przewijany) przewijany.scrollTop += roznica;
-    else globalThis.scrollBy?.(0, roznica);
-  }
 
   _model() {
     const cfg = this._cfg;
@@ -815,31 +808,8 @@ export class LibrusFrekwencjaCard extends Baza {
     const wybrane = dni.filter((d) => !this._ui.odznaczone.has(d.data));
     this._tekst = budujTekst({ imie: m.imie, wybrane, przyczyna: this._ui.przyczyna, podpis: this._cfg.podpis, szablon: this._cfg.szablon });
     this._temat = budujTemat({ imie: m.imie, wybrane });
-    this.shadowRoot.innerHTML = `<style>${CSS}</style>${budujHtml(m)}`;
+    wstawHtml(this.shadowRoot, `<style>${CSS}</style>${budujHtml(m)}`);
   }
-}
-
-export function selektorAkcji(dataset) {
-  const cudzyslow = (v) => `"${String(v).replace(/["\\]/g, "\\$&")}"`;
-  return ["akcja", "id", "p", "t"]
-    .filter((k) => dataset?.[k] !== undefined)
-    .map((k) => `[data-${k}=${cudzyslow(dataset[k])}]`)
-    .join("");
-}
-
-/** Najbliższy przodek z własnym paskiem przewijania, także przez granice shadow DOM. */
-function przewijanyPrzodek(el) {
-  let n = el;
-  while (n) {
-    n = n.parentNode || n.host || null;
-    if (!n || n.nodeType !== 1) continue;
-    const styl = getComputedStyle(n);
-    if (/(auto|scroll)/.test(styl.overflowY) && n.scrollHeight > n.clientHeight) return n;
-  }
-  const doc = el.ownerDocument;
-  return doc?.scrollingElement && doc.scrollingElement.scrollHeight > doc.scrollingElement.clientHeight
-    ? doc.scrollingElement
-    : null;
 }
 
 // ---------- edytor wizualny ----------

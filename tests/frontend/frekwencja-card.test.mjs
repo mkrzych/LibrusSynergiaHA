@@ -45,7 +45,7 @@ function model(ui = {}, cfg = {}, attrs = ATTRS) {
 }
 
 test("CARD_VERSION", () => {
-  assert.equal(M.CARD_VERSION, "2.8.0");
+  assert.equal(M.CARD_VERSION, "2.8.1");
   assert.equal(M.czyInnaWersja(M.CARD_VERSION), false);
   assert.equal(M.czyInnaWersja("2.1.1"), true);
   assert.equal(M.czyInnaWersja(null), false);
@@ -307,10 +307,6 @@ test("HTML: pusta frekwencja nie wywala karty", () => {
   const h = M.budujHtml(model({}, {}, { lista: [], spoznienia: [], frekwencja: {}, imie: "" }));
   assert.match(h, /Frekwencja/);
   assert.match(h, /aria-label="Frekwencja —"/);
-});
-
-test("selektorAkcji", () => {
-  assert.equal(M.selektorAkcji({ akcja: "wyb", id: "2026-12-08" }), '[data-akcja="wyb"][data-id="2026-12-08"]');
 });
 
 test("edytor: schema i etykiety", () => {
