@@ -49,7 +49,7 @@ from .const import (
 )
 from .karta import async_register_frontend
 from .moduly import HREF_OCENY, modul_w_menu
-from .oceny import komentarz_z_opisu, liczy_sie, poprawy_z_opisu, waga_oceny
+from .oceny import komentarz_z_opisu, liczy_sie, obszar_z_opisu, poprawy_z_opisu, tresc_z_opisu, waga_oceny
 from .plan import normalizuj_tydzien, poniedzialek
 from .przedszkole import PrzedszkoleClient
 
@@ -243,29 +243,27 @@ class LibrusApiClient:
                                 'type': 'numeric'
                             })
 
-                # Process descriptive grades (only current semester, many are actually numeric)
+                # Oceny opisowe (tylko biezacy semestr): cyfrowe i tekstowe (np. "OO" z trescia w opisie)
                 for subject_grades in descriptive_grades:
                     for subject, grades_list in subject_grades.items():
                         for desc_grade in grades_list:
                             if desc_grade.semester != current_sem:
                                 continue
-                            grade_val = desc_grade.grade.strip()
-                            if grade_val and (grade_val.replace('+', '').replace('-', '').isdigit() or
-                                            grade_val in ['1', '2', '3', '4', '5', '6', '1+', '1-', '2+', '2-',
-                                                         '3+', '3-', '4+', '4-', '5+', '5-', '6+', '6-']):
-                                all_grades.append({
-                                    'subject': subject,
-                                    'grade': desc_grade.grade,
-                                    'date': desc_grade.date,
-                                    'category': getattr(desc_grade, 'desc', '').split('\n')[0] if hasattr(desc_grade, 'desc') else '',
-                                    'teacher': getattr(desc_grade, 'teacher', ''),
-                                    'semester': desc_grade.semester,
-                                    'weight': None,
-                                    'counts': None,
-                                    'comment': komentarz_z_opisu(getattr(desc_grade, 'desc', '')),
-                                    'improves': poprawy_z_opisu(getattr(desc_grade, 'desc', '')),
-                                    'type': 'descriptive'
-                                })
+                            opis = getattr(desc_grade, 'desc', '') or ''
+                            all_grades.append({
+                                'subject': subject,
+                                'grade': (desc_grade.grade or '').strip() or 'OO',
+                                'date': desc_grade.date,
+                                'category': obszar_z_opisu(opis) or opis.split('\n')[0],
+                                'teacher': getattr(desc_grade, 'teacher', ''),
+                                'semester': desc_grade.semester,
+                                'weight': None,
+                                'counts': None,
+                                'comment': komentarz_z_opisu(opis),
+                                'content': tresc_z_opisu(opis),
+                                'improves': poprawy_z_opisu(opis),
+                                'type': 'descriptive'
+                            })
 
                 return all_grades
 

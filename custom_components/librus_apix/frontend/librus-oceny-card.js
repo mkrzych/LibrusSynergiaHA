@@ -5,7 +5,7 @@
  * Każda wartość z danych trafia do HTML wyłącznie przez esc().
  */
 
-export const CARD_VERSION = "2.7.0";
+export const CARD_VERSION = "2.8.0";
 
 export const WIDOKI = ["os", "przedmioty"];
 const DNI_TYG = ["Niedziela", "Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota"];
@@ -217,6 +217,7 @@ export function normalizujOceny(wgPrzedmiotu, dzisIso, cfg) {
         kategoria: String(g.kategoria ?? ""),
         nauczyciel: String(g.nauczyciel ?? ""),
         komentarz: String(g.komentarz ?? ""),
+        tresc: String(g.tresc ?? ""),
         data,
         waga: Number.isFinite(waga) ? waga : null,
         liczy: typeof g.liczy_sie === "boolean" ? g.liczy_sie : null,
@@ -332,7 +333,7 @@ export function etykietaDnia(data, dzisIso) {
 
 function odznaka(g, mala = false) {
   const w = g.waga >= 3 ? 3 : g.waga === 2 ? 2 : 1;
-  const opisowa = klasaOceny(g.ocena) === "oinne" && g.ocena.length > 3;
+  const opisowa = klasaOceny(g.ocena) === "oinne" && (g.ocena.length > 3 || /^oo$/i.test(g.ocena));
   const tekst = opisowa ? "op." : g.ocena || "?";
   const nieLiczy = g.liczy === false || wartoscOceny(g.ocena) === null;
   const tytul = g.poprawionaNa ? `${g.ocena}, poprawiona na ${g.poprawionaNa}` : g.ocena;
@@ -388,6 +389,7 @@ function wierszOceny(g, m, { wPrzedmiocie = false } = {}) {
       <dt>Do średniej</dt><dd>${liczona ? `tak${g.waga ? `, waga ${esc(g.waga)}` : ""}` : "nie"}</dd>
       ${g.poprawia.length ? `<dt>Poprawia</dt><dd>${g.poprawia.map((p) => `${esc(p.ocena)}${p.kategoria ? ` (${esc(p.kategoria)})` : ""}`).join(", ")}</dd>` : ""}
       ${g.poprawionaNa ? `<dt>Poprawiona na</dt><dd>${esc(g.poprawionaNa)}</dd>` : ""}
+      ${g.tresc ? `<dt>Treść oceny</dt><dd>${esc(g.tresc)}</dd>` : ""}
       ${g.komentarz ? `<dt>Komentarz</dt><dd>${esc(g.komentarz)}</dd>` : ""}
     </dl>`
     : "";

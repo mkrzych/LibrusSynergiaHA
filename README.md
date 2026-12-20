@@ -94,7 +94,7 @@ Dla kont szkolnych nic się nie zmienia: menu jest sprawdzane tylko wtedy, gdy p
 |--------|------|-------|
 | `sensor.informacje_o_uczniu` | imię i nazwisko | klasa, wychowawca, szkoła w atrybutach |
 | `sensor.szczesliwy_numerek` | numer | |
-| `sensor.oceny` | liczba ocen | wszystkie oceny bieżącego semestru (z wagą, „licz do średniej”, komentarzem i poprawami), atrybut `uwagi` (50 najnowszych uwag i pochwał, dla osi czasu karty), źródło `librus-oceny-card`; `oceny_dostepne: false` na koncie bez modułu ocen (przedszkole) |
+| `sensor.oceny` | liczba ocen | wszystkie oceny bieżącego semestru (z wagą, „licz do średniej”, komentarzem i poprawami), atrybut `uwagi` (50 najnowszych uwag i pochwał, dla osi czasu karty), źródło `librus-oceny-card`; `oceny_dostepne: false` na koncie bez modułu ocen (przedszkole); od 2.8.0 także oceny opisowe (np. „OO”) z polami `kategoria` (obszar), `tresc` i `komentarz`, nieliczone do średnich |
 | `sensor.srednia_ocen` | średnia globalna | wykres historii; niedostępny na koncie bez modułu ocen |
 | `sensor.<przedmiot>` | lista ocen, np. „4, 3+, 5" | |
 | `sensor.srednia_<przedmiot>` | średnia z przedmiotu | wykres historii |

@@ -24,7 +24,7 @@ function model(wgPrzedmiotu, ui = {}, cfg = {}) {
 }
 
 test("CARD_VERSION", () => {
-  assert.equal(M.CARD_VERSION, "2.7.0");
+  assert.equal(M.CARD_VERSION, "2.8.0");
   assert.equal(M.czyInnaWersja(M.CARD_VERSION), false);
   assert.equal(M.czyInnaWersja("2.1.1"), true);
   assert.equal(M.czyInnaWersja(null), false);
@@ -260,4 +260,19 @@ test("oś czasu: uwagi w osi i filtr „Uwagi”", () => {
   assert.doesNotMatch(przedmiot, /Rozmowa/);
   assert.match(M.budujHtml({ ...model(wg, {}), uwagi: [] }), /Filtr przedmiotu/);
   assert.doesNotMatch(M.budujHtml({ ...model({ Mat: [g("5", "2026-11-27")] }), uwagi: [] }), /Filtr przedmiotu/);
+});
+
+test("ocena opisowa: odznaka „op.”, treść w szczegółach, poza średnią i ostrzeżeniami", () => {
+  const dane = {
+    Plastyka: [g("OO", "2026-11-27", { kategoria: "Prace plastyczne", tresc: "Samodzielnie wykonuje prace", komentarz: "Brawo", waga: null, liczy_sie: null })],
+    Mat: [g("4", "2026-11-20")],
+  };
+  const m = model(dane, { tryb: "przedmioty", otwarte: new Set(["Plastyka"]) });
+  assert.equal(m.oceny.find((o) => o.przedmiot === "Plastyka").tresc, "Samodzielnie wykonuje prace");
+  assert.equal(M.sredniaWazona(m.oceny.filter((o) => o.przedmiot === "Plastyka"), m.cfg), null);
+  m.ui.rozwiniete.add(m.oceny.find((o) => o.przedmiot === "Plastyka").id);
+  const html = M.budujHtml(m);
+  assert.match(html, />op\.</);
+  assert.match(html, /<dt>Treść oceny<\/dt><dd>Samodzielnie wykonuje prace<\/dd>/);
+  assert.doesNotMatch(html, /ostrze/i);
 });

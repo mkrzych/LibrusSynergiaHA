@@ -9,16 +9,30 @@ from typing import Any, Dict, List, Optional
 # w jedna linie - wartosc konczy sie na nowej linii albo na poczatku kolejnej znanej etykiety.
 _ETYKIETY = (
     "Ocena", "Przedmiot", "Kategoria", "Data", "Nauczyciel", "Licz do średniej", "Waga",
-    "Dodał", "Dodała", "Poprawa oceny", "Komentarz",
+    "Dodał", "Dodała", "Poprawa oceny", "Komentarz", "Obszar", "Treść oceny",
 )
 _KONIEC = r"(?=\s*(?:" + "|".join(re.escape(e) for e in _ETYKIETY) + r")\s*:|\n|$)"
 _KOMENTARZ_RE = re.compile(r"Komentarz:[ \t]*(.+?)" + _KONIEC)
+_TRESC_RE = re.compile(r"Treść oceny:[ \t]*(.+?)" + _KONIEC)
+_OBSZAR_RE = re.compile(r"Obszar:[ \t]*(.+?)" + _KONIEC)
 _POPRAWA_RE = re.compile(r"Poprawa oceny:[ \t]*([^\s(]+)[ \t]*(?:\(([^)\n]*)\))?")
 
 
 def komentarz_z_opisu(opis: Any) -> str:
     """Komentarz nauczyciela z opisu (tooltipa) oceny; pusty napis, gdy go nie ma."""
     m = _KOMENTARZ_RE.search(str(opis or ""))
+    return m.group(1).strip() if m else ""
+
+
+def tresc_z_opisu(opis: Any) -> str:
+    """Tresc oceny opisowej ("Tresc oceny: ...") z opisu; pusty napis, gdy jej nie ma."""
+    m = _TRESC_RE.search(str(opis or ""))
+    return m.group(1).strip() if m else ""
+
+
+def obszar_z_opisu(opis: Any) -> str:
+    """Obszar oceny opisowej ("Obszar: ...") z opisu; pusty napis, gdy go nie ma."""
+    m = _OBSZAR_RE.search(str(opis or ""))
     return m.group(1).strip() if m else ""
 
 

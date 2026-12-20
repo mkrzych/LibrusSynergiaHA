@@ -250,6 +250,21 @@ def test_grades_waga_liczenie_i_komentarz(klient, monkeypatch):
     assert (plast["weight"], plast["counts"], plast["comment"], plast["improves"]) == (None, None, "Brawo", [])
 
 
+def test_ocena_opisowa_tekstowa_nie_jest_pomijana(klient, monkeypatch):
+    monkeypatch.setattr(pkg, "_current_semester", lambda: 1)
+    tekstowa = SimpleNamespace(
+        grade="OO", date="2026-10-03", teacher="Kowalska Anna", semester=1, href="",
+        desc="Ocena: OO\nObszar: Prace plastyczne\nTreść oceny: Samodzielnie wykonuje prace\nKomentarz: Brawo\n",
+    )
+    with patch("librus_apix.grades.get_grades", return_value=([], [], [{"Plastyka": [tekstowa]}])):
+        oceny = asyncio.run(klient.async_get_grades())
+    assert len(oceny) == 1
+    o = oceny[0]
+    assert (o["grade"], o["category"], o["type"]) == ("OO", "Prace plastyczne", "descriptive")
+    assert (o["content"], o["comment"]) == ("Samodzielnie wykonuje prace", "Brawo")
+
+
+
 # ------------------------------------------- konto bez modulu ocen (przedszkole)
 
 MENU_PRZEDSZKOLE = ('<div id="graphic-menu"><ul><li><a href="/ogloszenia">O</a></li>'

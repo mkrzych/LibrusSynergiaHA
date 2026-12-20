@@ -6,7 +6,7 @@
  * Każda wartość z danych trafia do HTML wyłącznie przez esc().
  */
 
-export const CARD_VERSION = "2.7.0";
+export const CARD_VERSION = "2.8.0";
 
 export const WIDOKI = ["kalendarz", "lista", "przedmioty"];
 export const PRZYCZYNY = {

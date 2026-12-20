@@ -45,3 +45,13 @@ def test_liczy_sie():
     assert oceny.liczy_sie(False) is False
     assert oceny.liczy_sie(None) is None
     assert oceny.liczy_sie("tak") is None
+
+
+def test_ocena_opisowa_nowego_schematu():
+    opis = ("Ocena: OO\nPrzedmiot: Plastyka\nObszar: Prace plastyczne\nData: 2026-10-02\n"
+            "Nauczyciel: Kowalska Anna\nTreść oceny: Samodzielnie wykonuje prace\n"
+            "Dodał: Kowalska Anna\nKomentarz: Brawo\n")
+    assert oceny.tresc_z_opisu(opis) == "Samodzielnie wykonuje prace"
+    assert oceny.obszar_z_opisu(opis) == "Prace plastyczne"
+    assert oceny.komentarz_z_opisu(opis) == "Brawo"
+    assert oceny.tresc_z_opisu("Ocena: 4") == "" and oceny.obszar_z_opisu(None) == ""

@@ -45,7 +45,7 @@ function model(ui = {}, cfg = {}, attrs = ATTRS) {
 }
 
 test("CARD_VERSION", () => {
-  assert.equal(M.CARD_VERSION, "2.7.0");
+  assert.equal(M.CARD_VERSION, "2.8.0");
   assert.equal(M.czyInnaWersja(M.CARD_VERSION), false);
   assert.equal(M.czyInnaWersja("2.1.1"), true);
   assert.equal(M.czyInnaWersja(null), false);
